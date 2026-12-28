@@ -14,6 +14,7 @@ from .prosody import analyze_prosody
 from .visual_analysis import analyze_frames
 from .evidence_timeline import build_evidence_timeline
 from .visual_changes import build_visual_change_events
+from .visual_sequences import build_visual_object_sequences
 from .temporal_alignment import build_cross_modal_temporal_links
 
 
@@ -128,6 +129,9 @@ def analyze_local_media(
             "emotion, identity, or intent from visual appearance."
         ),
     }
+    result["visual_object_sequences"] = build_visual_object_sequences(
+        result["visual_change_events"]
+    )
     result["evidence_timeline"] = build_evidence_timeline(result)
     result["cross_modal_temporal_links"] = build_cross_modal_temporal_links(
         result["evidence_timeline"], max_gap_seconds=0.0,
