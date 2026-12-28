@@ -71,3 +71,27 @@ def test_session_title_validation():
     with TestClient(api.app) as client:
         response = client.post("/v1/sessions", json={"title": ""})
     assert response.status_code == 422
+
+
+def test_session_job_links_cascade_when_session_is_deleted(tmp_path, monkeypatch):
+    from voxa_vision.storage import (
+        attach_job_to_session,
+        connect,
+        create_research_session,
+    )
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "cascade.sqlite3"))
+    initialize_database()
+    insert_job(_job("clip-delete", "queued"))
+    create_research_session("session-delete", "Temporary", "2026-12-29T00:00:00+00:00")
+    assert attach_job_to_session(
+        "session-delete", "clip-delete", "2026-12-29T00:00:01+00:00"
+    )
+    with connect() as connection:
+        connection.execute(
+            "DELETE FROM research_sessions WHERE session_id = ?", ("session-delete",)
+        )
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM session_jobs WHERE session_id = ?", ("session-delete",)
+        ).fetchone()[0]
+    assert remaining == 0
