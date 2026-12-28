@@ -25,7 +25,8 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
     visual_status = analysis.get("visual_analysis_status", "not_started")
     if visual_status != "completed":
         limitations.append(
-            "A complete visual analysis was not available; do not describe extracted frames as visually inspected."
+            "Visual model analysis was not completed; extracted frames were not visually inspected "
+            "and must not be described as observed."
         )
 
     return {
