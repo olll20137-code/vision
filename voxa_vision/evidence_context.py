@@ -18,12 +18,17 @@ def build_evidence_context_windows(
     before_seconds: float = 5.0,
     after_seconds: float = 5.0,
     max_windows: int = 200,
+    duration_seconds: float | None = None,
 ) -> list[dict[str, Any]]:
     """Group timeline evidence into merged windows around visual-change anchors."""
     if not math.isfinite(before_seconds) or before_seconds < 0:
         raise ValueError("before_seconds must be finite and non-negative.")
     if not math.isfinite(after_seconds) or after_seconds < 0:
         raise ValueError("after_seconds must be finite and non-negative.")
+    if duration_seconds is not None and (
+        not math.isfinite(duration_seconds) or duration_seconds <= 0
+    ):
+        raise ValueError("duration_seconds must be finite and greater than zero.")
     if not 1 <= max_windows <= 2000:
         raise ValueError("max_windows must be between 1 and 2000.")
 
@@ -37,12 +42,16 @@ def build_evidence_context_windows(
             continue
         if not math.isfinite(timestamp) or timestamp < 0:
             continue
+        if duration_seconds is not None and timestamp > duration_seconds:
+            continue
         anchors.append({
             "timeline_index": item.get("timeline_index", position),
             "evidence_type": item["evidence_type"],
             "timestamp_seconds": timestamp,
             "window_start_seconds": max(0.0, timestamp - before_seconds),
-            "window_end_seconds": timestamp + after_seconds,
+            "window_end_seconds": min(
+                timestamp + after_seconds, duration_seconds
+            ) if duration_seconds is not None else timestamp + after_seconds,
         })
 
     anchors.sort(key=lambda anchor: (
