@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from voxa_vision.api import app
+from voxa_vision.api import app, _sanitize_result
 
 
 def test_health_endpoint() -> None:
@@ -34,3 +34,18 @@ def test_rejects_unknown_platform() -> None:
             "/v1/jobs", json={"url": "https://example.com/video"}
         )
     assert response.status_code == 422
+
+
+def test_public_result_sanitizes_all_nested_frame_paths():
+    private_path = "/srv/voxa/jobs/abc/frame_00001.jpg"
+    public = _sanitize_result({
+        "frames": [{"path": private_path}],
+        "visual_analysis": {
+            "frame_results": [{"image_path": private_path}],
+        },
+        "subtitle_tracks": [{"path": "/srv/voxa/jobs/abc/captions.srt"}],
+    })
+    assert public["frames"][0]["path"] == "frame_00001.jpg"
+    assert public["visual_analysis"]["frame_results"][0]["image_path"] == "frame_00001.jpg"
+    assert public["subtitle_tracks"][0]["path"] == "captions.srt"
+    assert "/srv/voxa" not in str(public)
