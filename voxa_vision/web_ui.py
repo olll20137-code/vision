@@ -60,6 +60,18 @@ small{opacity:.75}
 </section>
 <div id="status" role="status" aria-live="polite">Ready. The server must be running with a Voxa worker.</div>
 <div id="download"></div>
+<section id="moment-inspector">
+<h2>Inspect a moment</h2>
+<p>Enter a completed job ID and a timestamp in seconds to retrieve nearby audio, subtitle, and visual evidence.</p>
+<label for="moment-job-id">Job ID</label>
+<input id="moment-job-id" type="text" placeholder="Paste a completed Voxa job ID">
+<label for="moment-time">Timestamp (seconds)</label>
+<input id="moment-time" type="number" min="0" step="0.01" value="0">
+<label for="moment-radius">Context radius (seconds, maximum 60)</label>
+<input id="moment-radius" type="number" min="0" max="60" step="0.5" value="5">
+<button id="inspect-moment" type="button">Inspect this moment</button>
+<pre id="moment-result" aria-live="polite"></pre>
+</section>
 </main>
 <script>
 const form=document.getElementById("job-form");
@@ -67,6 +79,28 @@ const statusBox=document.getElementById("status");
 const downloadBox=document.getElementById("download");
 const submitButton=document.getElementById("submit");
 const keyInput=document.getElementById("api-key");
+const momentJobInput=document.getElementById("moment-job-id");
+const momentTimeInput=document.getElementById("moment-time");
+const momentRadiusInput=document.getElementById("moment-radius");
+const inspectMomentButton=document.getElementById("inspect-moment");
+const momentResult=document.getElementById("moment-result");
+inspectMomentButton.addEventListener("click",async()=>{
+  const jobId=momentJobInput.value.trim();
+  const at=Number(momentTimeInput.value);
+  const radius=Number(momentRadiusInput.value);
+  if(!jobId){momentResult.textContent="Enter a completed job ID.";return;}
+  if(!Number.isFinite(at)||at<0||!Number.isFinite(radius)||radius<0||radius>60){
+    momentResult.textContent="Timestamp must be non-negative and radius must be between 0 and 60 seconds.";return;
+  }
+  inspectMomentButton.disabled=true;
+  momentResult.textContent="Retrieving timestamped evidence…";
+  try{
+    const data=await requestJson("/v1/jobs/"+encodeURIComponent(jobId)+"/context?at_seconds="+encodeURIComponent(at)+"&radius_seconds="+encodeURIComponent(radius));
+    momentResult.textContent=JSON.stringify(data,null,2);
+  }catch(error){momentResult.textContent=error.message;}
+  finally{inspectMomentButton.disabled=false;}
+});
+
 const sessionTitle=document.getElementById("session-title");
 const savedSessions=document.getElementById("saved-sessions");
 const loadSessionButton=document.getElementById("load-session");
