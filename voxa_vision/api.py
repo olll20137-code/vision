@@ -240,6 +240,12 @@ async def read_job_context(
     analysis = (job.get("metadata") or {}).get("result")
     if not isinstance(analysis, dict):
         raise HTTPException(status_code=409, detail="Completed job has no analysis result.")
+    duration_seconds = analysis.get("duration_seconds")
+    if isinstance(duration_seconds, (int, float)) and at_seconds > duration_seconds:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Timestamp exceeds media duration ({duration_seconds:.3f} seconds).",
+        )
     timeline = analysis.get("evidence_timeline")
     if not isinstance(timeline, list):
         raise HTTPException(status_code=409, detail="Evidence timeline is not available for this job.")
