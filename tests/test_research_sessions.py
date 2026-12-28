@@ -102,7 +102,8 @@ def test_session_listing_counts_completed_and_pending_jobs(tmp_path, monkeypatch
     initialize_database()
     insert_job(_job("list-complete", "completed"))
     insert_job(_job("list-pending", "processing"))
-    api.create_session({"title": "Counted session"})
+    from voxa_vision.storage import create_research_session
+    create_research_session("session-counted", "Counted session", "2026-12-29T00:00:00+00:00")
     sessions = list_research_sessions()
     assert len(sessions) == 1
     session_id = sessions[0]["session_id"]
