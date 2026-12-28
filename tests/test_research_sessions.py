@@ -181,3 +181,23 @@ def test_session_clip_evidence_is_scoped_to_attached_completed_job(tmp_path, mon
     assert response.json()["clip"]["evidence"]["transcript"]["text"] == "Hello there."
     assert unattached.status_code == 404
     assert missing_session.status_code == 404
+
+
+def test_rename_research_session_updates_title_and_preserves_jobs(tmp_path, monkeypatch):
+    from voxa_vision.storage import create_research_session, attach_job_to_session, get_research_session
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "rename-session.sqlite3"))
+    initialize_database()
+    insert_job(_job("rename-clip", "queued"))
+    create_research_session("rename-session", "Old title", "2026-12-29T00:00:00+00:00")
+    assert attach_job_to_session("rename-session", "rename-clip", "2026-12-29T00:00:01+00:00")
+    with TestClient(api.app) as client:
+        renamed = client.patch("/v1/sessions/rename-session", json={"title": "New title"})
+        missing = client.patch("/v1/sessions/missing", json={"title": "New title"})
+        invalid = client.patch("/v1/sessions/rename-session", json={"title": " "})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["title"] == "New title"
+    assert missing.status_code == 404
+    assert invalid.status_code == 422
+    session = get_research_session("rename-session")
+    assert session["title"] == "New title"
+    assert [job["job_id"] for job in session["jobs"]] == ["rename-clip"]
