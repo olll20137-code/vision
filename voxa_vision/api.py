@@ -84,16 +84,26 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    job_id = str(uuid4())
+    can_acquire = source.platform == "wikimedia_commons"
     job = {
-        "job_id": str(uuid4()),
-        "status": "awaiting_media_access",
+        "job_id": job_id,
+        "status": "queued" if can_acquire else "awaiting_media_access",
         "platform": source.platform,
         "source_url": source.normalized_url,
         "access_mode": source.access_mode,
-        "media_accessible": source.media_accessible,
-        "explanation": source.explanation,
+        "media_accessible": can_acquire,
+        "explanation": (
+            "Wikimedia Commons file page accepted for authorized public-media acquisition."
+            if can_acquire else source.explanation
+        ),
         "created_at": utc_now().isoformat(),
-        "metadata": {"stage": "source_assessment", "core_version": __version__},
+        "metadata": {
+            "stage": "queued" if can_acquire else "source_assessment",
+            "core_version": __version__,
+            **({"language": "en", "result_dir": str(RESULT_ROOT / job_id),
+                "media_acquisition": "wikimedia_commons_api"} if can_acquire else {}),
+        },
     }
     insert_job(job)
     return JobResponse(**_public_job(job))
