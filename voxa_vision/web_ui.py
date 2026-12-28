@@ -123,7 +123,27 @@ async function renderComparisonFramePreviews(comparison){
     caption.textContent=item.job_id+" — "+Number(item.timestamp_seconds).toFixed(2)+" s"+(item.caption?" | "+item.caption:"");
     const img=document.createElement("img");img.alt="Source frame from "+item.job_id+" at "+item.timestamp_seconds+" seconds";img.loading="lazy";img.style.maxWidth="240px";img.style.height="auto";
     const note=document.createElement("span");note.textContent="Loading source frame…";
-    card.append(img,caption,note);container.append(card);
+    card.append(img,caption,note);
+    const context=item.temporal_context||[];
+    if(context.length){
+      const details=document.createElement("details");
+      const summary=document.createElement("summary");summary.textContent="Nearby audio and subtitle context ("+context.length+")";
+      const contextList=document.createElement("ul");
+      for(const record of context){
+        const entry=document.createElement("li");
+        const content=record.content||{};
+        const value=typeof content.text==="string"?content.text:(content.speaker_id?"Speaker "+content.speaker_id:JSON.stringify(content));
+        const delta=Number(record.timestamp_delta_seconds||0);
+        entry.textContent=record.evidence_type+" — "+(delta>0?"+":"")+delta.toFixed(2)+" s: "+value;
+        contextList.append(entry);
+      }
+      details.append(summary,contextList);
+      if(item.temporal_context_truncated){const more=document.createElement("p");more.textContent="Additional nearby records were omitted.";details.append(more);}
+      card.append(details);
+    }else{
+      const empty=document.createElement("span");empty.textContent="No nearby audio or subtitle evidence.";card.append(empty);
+    }
+    container.append(card);
     try{
       const response=await fetch("/v1/jobs/"+encodeURIComponent(item.job_id)+"/frames/"+encodeURIComponent(item.frame_index),{headers:headers()});
       if(!response.ok)throw new Error("Frame unavailable ("+response.status+")");
