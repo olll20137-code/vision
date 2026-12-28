@@ -1,0 +1,47 @@
+from fastapi.testclient import TestClient
+
+from voxa_vision import api, worker
+
+
+def test_worker_processes_commons_job_end_to_end_with_mocked_media(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("VOXA_UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
+
+    def fake_download(url, destination, *, max_bytes, timeout=30.0):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"fake media")
+        return destination, len(b"fake media")
+
+    def fake_analyze(media_path, output_dir, *, language):
+        assert media_path.exists()
+        assert media_path.read_bytes() == b"fake media"
+        assert language == "en"
+        return {
+            "status": "completed",
+            "language": language,
+            "transcript": {"text": "Hello from Voxa", "segments": [{"start": 0, "end": 1, "text": "Hello from Voxa"}]},
+            "frames": [{"timestamp_seconds": 0, "path": "frame_000.jpg"}],
+            "visual_analysis_status": "not_started",
+        }
+
+    monkeypatch.setattr(worker, "download_commons_media", fake_download)
+    monkeypatch.setattr(worker, "analyze_local_media", fake_analyze)
+
+    with TestClient(api.app) as client:
+        submitted = client.post(
+            "/v1/jobs",
+            json={"url": "https://commons.wikimedia.org/wiki/File:Example.webm"},
+        )
+        assert submitted.status_code == 202, submitted.text
+        job_id = submitted.json()["job_id"]
+
+        assert worker.run_worker_once() is True
+        completed = client.get(f"/v1/jobs/{job_id}")
+        assert completed.status_code == 200, completed.text
+        payload = completed.json()
+        assert payload["status"] == "completed"
+        assert payload["metadata"]["result"]["transcript"]["text"] == "Hello from Voxa"
+        assert payload["metadata"]["result"]["frames"]
+
+    assert not list((tmp_path / "uploads").glob("*"))
