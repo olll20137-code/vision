@@ -1,0 +1,123 @@
+"""Bounded CPU-friendly extraction of frames and audio from local media files."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from .media_probe import MediaProbeError, inspect_media_file
+
+
+class MediaExtractionError(RuntimeError):
+    """Raised when media extraction cannot be completed safely."""
+
+
+@dataclass(frozen=True)
+class ExtractedFrame:
+    timestamp_seconds: float
+    path: str
+
+
+@dataclass(frozen=True)
+class ExtractionResult:
+    frames: tuple[ExtractedFrame, ...]
+    audio_path: str | None
+
+
+def _validate_tools() -> tuple[str, str]:
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        raise MediaExtractionError("Both ffmpeg and ffprobe must be installed.")
+    return ffmpeg, ffprobe
+
+
+def _run(command: list[str], timeout_seconds: int) -> None:
+    try:
+        result = subprocess.run(
+            command, check=False, capture_output=True, text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise MediaExtractionError("Media extraction timed out.") from exc
+    except OSError as exc:
+        raise MediaExtractionError(f"Could not start FFmpeg: {exc}") from exc
+    if result.returncode != 0:
+        detail = result.stderr.strip()[-1000:] or "Unknown FFmpeg error."
+        raise MediaExtractionError(f"FFmpeg extraction failed: {detail}")
+
+
+def extract_media(
+    path: str | Path,
+    output_dir: str | Path,
+    *,
+    frame_interval_seconds: float = 10.0,
+    max_frames: int = 120,
+    extract_audio: bool = True,
+    timeout_seconds: int = 300,
+    max_size_bytes: int = 2_000_000_000,
+) -> ExtractionResult:
+    """Extract sampled JPEG frames and optional mono 16 kHz WAV audio.
+
+    Input must be an existing local file. Remote URLs are deliberately not
+    accepted. Frame extraction is bounded by max_frames and audio is streamed
+    by FFmpeg rather than loaded into Python memory.
+    """
+    if frame_interval_seconds <= 0:
+        raise MediaExtractionError("frame_interval_seconds must be greater than zero.")
+    if not 1 <= max_frames <= 500:
+        raise MediaExtractionError("max_frames must be between 1 and 500.")
+
+    ffmpeg, _ = _validate_tools()
+    media_path = Path(path).expanduser()
+    info = inspect_media_file(media_path, timeout_seconds=min(timeout_seconds, 60),
+                              max_size_bytes=max_size_bytes)
+    if info.duration_seconds is None or info.duration_seconds <= 0:
+        raise MediaExtractionError("Media duration is unavailable or invalid.")
+
+    destination = Path(output_dir).expanduser()
+    try:
+        destination.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise MediaExtractionError(f"Output directory is not writable: {exc}") from exc
+
+    video_streams = [s for s in info.streams if s.codec_type == "video"]
+    audio_streams = [s for s in info.streams if s.codec_type == "audio"]
+    if not video_streams and not (extract_audio and audio_streams):
+        raise MediaExtractionError("No supported video or audio stream was found.")
+
+    frames: list[ExtractedFrame] = []
+    if video_streams:
+        timestamp = 0.0
+        frame_index = 0
+        while timestamp < info.duration_seconds and frame_index < max_frames:
+            frame_path = destination / f"frame_{frame_index:05d}_{timestamp:010.3f}s.jpg"
+            _run([
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", f"{timestamp:.3f}", "-i", str(Path(info.path)),
+                "-map", "0:v:0", "-frames:v", "1", "-q:v", "3",
+                str(frame_path),
+            ], timeout_seconds)
+            if not frame_path.is_file() or frame_path.stat().st_size == 0:
+                raise MediaExtractionError(
+                    f"FFmpeg did not produce the expected frame at {timestamp:.3f}s."
+                )
+            frames.append(ExtractedFrame(timestamp_seconds=timestamp, path=str(frame_path.resolve())))
+            frame_index += 1
+            timestamp = frame_index * frame_interval_seconds
+
+    audio_path: str | None = None
+    if extract_audio and audio_streams:
+        wav_path = destination / "audio_mono_16khz.wav"
+        _run([
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(Path(info.path)), "-map", "0:a:0", "-vn",
+            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+            str(wav_path),
+        ], timeout_seconds)
+        if not wav_path.is_file() or wav_path.stat().st_size == 0:
+            raise MediaExtractionError("FFmpeg did not produce the expected audio file.")
+        audio_path = str(wav_path.resolve())
+
+    return ExtractionResult(frames=tuple(frames), audio_path=audio_path)
