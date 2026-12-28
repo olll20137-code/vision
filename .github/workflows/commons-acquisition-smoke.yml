@@ -69,6 +69,8 @@ jobs:
               acoustics = result.get("acoustic_features", {})
               assert acoustics.get("status") == "completed", acoustics
               assert acoustics.get("sample_rate") == 16000, acoustics
+              prosody = result.get("prosody_features", {})
+              assert prosody.get("status") == "completed", prosody
               assert result.get("visual_analysis_status") == "not_started", result
 
               print("COMMONS ACQUISITION END-TO-END SMOKE TEST PASSED")
@@ -78,6 +80,8 @@ jobs:
               print(f"Extracted frames: {len(result['frames'])}")
               print(f"Acoustic duration: {acoustics['duration_seconds']} seconds")
               print(f"Detected pauses: {len(acoustics['pauses'])}")
+              print(f"F0 median: {prosody.get('f0_median_hz')} Hz")
+              print(f"Pitch points: {len(prosody.get('pitch_track', []))}")
               print(f"Visual analysis: {result['visual_analysis_status']}")
               print("Transcript preview:")
               print(transcript["text"][:1200])
