@@ -1,6 +1,12 @@
 name: Florence-2 visual inference smoke test
 
 on:
+  push:
+    branches: ["feat/multilingual-asr-core"]
+    paths:
+      - "voxa_vision/visual_analysis.py"
+      - "pyproject.toml"
+      - ".github/workflows/florence2-smoke.yml"
   workflow_dispatch:
 
 permissions:
