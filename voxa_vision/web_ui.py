@@ -113,8 +113,11 @@ async function renderComparisonFramePreviews(comparison){
   const unique=new Map();
   for(const item of observations)unique.set(item.job_id+":"+item.frame_index,item);
   if(!unique.size)return;
+  const allItems=[...unique.values()];
+  const items=allItems.slice(0,24);
   const heading=document.createElement("h3");heading.textContent="Source frames for visual comparison";container.append(heading);
-  for(const item of unique.values()){
+  if(allItems.length>items.length){const note=document.createElement("p");note.textContent="Showing "+items.length+" of "+allItems.length+" distinct source frames.";container.append(note);}
+  for(const item of items){
     const card=document.createElement("figure");card.style.display="inline-flex";card.style.flexDirection="column";card.style.verticalAlign="top";card.style.maxWidth="260px";card.style.margin="8px";
     const caption=document.createElement("figcaption");
     caption.textContent=item.job_id+" — "+Number(item.timestamp_seconds).toFixed(2)+" s"+(item.caption?" | "+item.caption:"");
