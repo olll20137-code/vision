@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from voxa_vision import api
-from voxa_vision.storage import initialize_database, insert_job
+from voxa_vision.storage import initialize_database, insert_job, list_research_sessions
 
 
 def _job(job_id, status, result=None):
@@ -95,3 +95,21 @@ def test_session_job_links_cascade_when_session_is_deleted(tmp_path, monkeypatch
             "SELECT COUNT(*) FROM session_jobs WHERE session_id = ?", ("session-delete",)
         ).fetchone()[0]
     assert remaining == 0
+
+
+def test_session_listing_counts_completed_and_pending_jobs(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "session-list-counts.sqlite3"))
+    initialize_database()
+    insert_job(_job("list-complete", "completed"))
+    insert_job(_job("list-pending", "processing"))
+    api.create_session({"title": "Counted session"})
+    sessions = list_research_sessions()
+    assert len(sessions) == 1
+    session_id = sessions[0]["session_id"]
+    from voxa_vision.storage import attach_job_to_session
+    assert attach_job_to_session(session_id, "list-complete", "2026-12-29T00:00:01+00:00")
+    assert attach_job_to_session(session_id, "list-pending", "2026-12-29T00:00:02+00:00")
+    sessions = list_research_sessions()
+    assert sessions[0]["job_count"] == 2
+    assert sessions[0]["completed_count"] == 1
+    assert sessions[0]["pending_count"] == 1
