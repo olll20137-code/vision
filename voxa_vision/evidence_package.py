@@ -1,0 +1,65 @@
+"""Build a portable, evidence-first package for downstream ChatGPT analysis."""
+from __future__ import annotations
+
+from typing import Any
+
+
+PACKAGE_SCHEMA_VERSION = "1.0"
+
+
+def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
+    """Return a self-contained handoff without upgrading observations into claims."""
+    metadata = job.get("metadata") or {}
+    analysis = metadata.get("result")
+    if not isinstance(analysis, dict):
+        raise ValueError("Completed job does not contain an analysis result.")
+
+    limitations = [
+        "Temporal links indicate timing only; they do not prove semantic relevance or causation.",
+        "Sampled-frame observations do not establish continuous action or events between frames.",
+        "Object tracking across sampled frames is heuristic; missed detections do not prove an object left the scene.",
+        "Speaker labels are recording-local and do not identify real-world people.",
+        "Pitch, RMS, pauses, and speech-rate measurements are acoustic features, not reliable emotion or intent labels.",
+        "Subtitle/ASR text differences do not by themselves establish which source is correct.",
+    ]
+    visual_status = analysis.get("visual_analysis_status", "not_started")
+    if visual_status != "completed":
+        limitations.append(
+            "A complete visual analysis was not available; do not describe extracted frames as visually inspected."
+        )
+
+    return {
+        "package_type": "voxa_vision_evidence_handoff",
+        "schema_version": PACKAGE_SCHEMA_VERSION,
+        "job": {
+            "job_id": job.get("job_id"),
+            "source_url": job.get("source_url"),
+            "platform": job.get("platform"),
+            "language": metadata.get("language", analysis.get("language")),
+        },
+        "analysis_status": analysis.get("status", "unknown"),
+        "evidence": {
+            "transcript": analysis.get("transcript"),
+            "subtitle_tracks": analysis.get("subtitle_tracks", []),
+            "subtitle_comparisons": analysis.get("subtitle_comparisons", []),
+            "diarization": analysis.get("diarization"),
+            "speaker_attributions": analysis.get("speaker_attributions", []),
+            "acoustic_features": analysis.get("acoustic_features"),
+            "prosody_features": analysis.get("prosody_features"),
+            "visual_analysis": analysis.get("visual_analysis"),
+            "visual_analysis_status": visual_status,
+            "visual_change_events": analysis.get("visual_change_events", []),
+            "visual_object_sequences": analysis.get("visual_object_sequences", []),
+            "evidence_timeline": analysis.get("evidence_timeline", []),
+            "cross_modal_temporal_links": analysis.get("cross_modal_temporal_links", []),
+        },
+        "limitations": limitations,
+        "chatgpt_instructions": (
+            "Analyze only the evidence supplied in this package. Keep audio, subtitle, "
+            "and visual sources distinct. Attach timestamps and source modalities to "
+            "specific observations. Separate direct observations from interpretations. "
+            "Do not infer identity, emotion, intent, causation, or continuous motion "
+            "unless the supplied evidence genuinely supports it. Explicitly state "
+            "missing evidence and uncertainty; never invent observations from frame paths."
+        ),
+    }
