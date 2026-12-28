@@ -11,6 +11,7 @@ from .media_extract import extract_media
 from .subtitle_compare import compare_subtitle_segments
 from .speaker_attribution import attribute_speakers
 from .prosody import analyze_prosody
+from .visual_analysis import analyze_frames
 
 
 def analyze_local_media(
@@ -78,6 +79,9 @@ def analyze_local_media(
         if diarization_data["status"] == "completed" else []
     )
 
+    visual_analysis = analyze_frames(extracted.frames)
+    visual_analysis_data = visual_analysis.to_dict()
+
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     subtitle_comparisons = []
     asr_segments = transcript.to_dict()["segments"] if transcript else []
@@ -112,9 +116,11 @@ def analyze_local_media(
             {"timestamp_seconds": frame.timestamp_seconds, "path": frame.path}
             for frame in extracted.frames
         ],
-        "visual_analysis_status": "not_started",
+        "visual_analysis": visual_analysis_data,
+        "visual_analysis_status": visual_analysis_data["status"],
         "evidence_policy": (
-            "Extracted frames are not visual findings. Do not describe "
-            "visual events until a vision model has inspected them."
+            "Frame captions and object detections describe sampled frames only. "
+            "They do not establish motion or events between frames. Do not infer "
+            "emotion, identity, or intent from visual appearance."
         ),
     }
