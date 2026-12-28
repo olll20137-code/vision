@@ -104,6 +104,13 @@ def analyze_frames(
             error="Set VOXA_VISION_MODEL to explicitly enable local visual analysis.",
         )
 
+    if selected_model not in {"microsoft/Florence-2-base-ft", "microsoft/Florence-2-base"}:
+        return VisualAnalysisResult(
+            status="failed", backend="florence2", model=selected_model,
+            frames_analyzed=0, frames_failed=0, frame_results=(),
+            error="Unapproved model ID. Use an official Microsoft Florence-2 base checkpoint.",
+        )
+
     frame_list = list(frames)
     if not frame_list:
         return VisualAnalysisResult(
