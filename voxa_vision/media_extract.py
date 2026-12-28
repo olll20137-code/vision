@@ -114,7 +114,7 @@ def extract_media(
                 regular = [0.0]
             else:
                 regular = [
-                    info.duration_seconds * index / (baseline_budget - 1)
+                    max(0.0, info.duration_seconds - 0.001) * index / (baseline_budget - 1)
                     for index in range(baseline_budget)
                 ]
         else:
