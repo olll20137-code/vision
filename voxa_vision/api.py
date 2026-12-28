@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 
 from . import __version__
 from .models import CreateJobRequest, JobResponse
+from .evidence_package import build_evidence_package
 from .sources import assess_video_url
 from .storage import get_job, initialize_database, insert_job, utc_now
 
@@ -178,3 +179,24 @@ async def read_job(job_id: str) -> JobResponse:
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return JobResponse(**_public_job(job))
+
+@app.get(
+    "/v1/jobs/{job_id}/evidence",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_job_evidence(job_id: str) -> dict:
+    """Return a portable evidence handoff for a completed analysis job."""
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job["status"] != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail="Evidence package is available only after processing is completed.",
+        )
+    try:
+        package = build_evidence_package(job)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _sanitize_result(package)
+
