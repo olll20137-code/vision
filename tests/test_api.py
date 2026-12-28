@@ -51,6 +51,56 @@ def test_public_result_sanitizes_all_nested_frame_paths():
     assert "/srv/voxa" not in str(public)
 
 
+def test_read_job_context_returns_timestamp_bounded_evidence(monkeypatch):
+    from voxa_vision import api
+
+    timeline = [
+        {"timestamp_seconds": 2.0, "end_seconds": 3.0, "modality": "audio",
+         "evidence_type": "asr_segment", "content": {"text": "до"}, "source": {}},
+        {"timestamp_seconds": 4.5, "end_seconds": 5.5, "modality": "text",
+         "evidence_type": "embedded_subtitle", "content": {"text": "рядом"}, "source": {}},
+        {"timestamp_seconds": 5.0, "end_seconds": 5.0, "modality": "video",
+         "evidence_type": "frame_caption", "content": {"caption": "room"},
+         "source": {"frame_index": 3, "image_path": "/private/frame.jpg"}},
+        {"timestamp_seconds": 9.0, "end_seconds": 10.0, "modality": "audio",
+         "evidence_type": "asr_segment", "content": {"text": "далеко"}, "source": {}},
+    ]
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id, "status": "completed",
+        "metadata": {"result": {"evidence_timeline": timeline}},
+    })
+
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/context?at_seconds=5&radius_seconds=1")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["range_seconds"] == {"start": 4.0, "end": 6.0}
+    assert payload["evidence_count"] == 2
+    assert [item["evidence_type"] for item in payload["evidence"]] == [
+        "embedded_subtitle", "frame_caption"
+    ]
+    assert payload["source_frames"] == [
+        {"frame_index": 3, "endpoint": "/v1/jobs/job-123/frames/3"}
+    ]
+    assert "/private/" not in response.text
+    assert "timestamp overlap only" in payload["interpretation_limit"]
+
+
+def test_read_job_context_validates_radius_and_requires_completed_job(monkeypatch):
+    from voxa_vision import api
+
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id, "status": "processing", "metadata": {}
+    })
+    with TestClient(app) as client:
+        pending = client.get("/v1/jobs/job-123/context?at_seconds=5")
+        invalid_radius = client.get("/v1/jobs/job-123/context?at_seconds=5&radius_seconds=61")
+
+    assert pending.status_code == 409
+    assert invalid_radius.status_code == 422
+
+
 def test_download_evidence_returns_utf8_json_attachment(monkeypatch):
     from voxa_vision import api
 
