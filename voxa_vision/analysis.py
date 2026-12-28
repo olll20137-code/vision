@@ -150,6 +150,7 @@ def analyze_local_media(
     )
     result["scene_evidence_summaries"] = build_scene_evidence_summaries(
         result["evidence_timeline"], result["evidence_context_windows"],
+        visual_analysis_status=visual_analysis_data["status"],
     )
     result["cross_modal_temporal_links"] = build_cross_modal_temporal_links(
         result["evidence_timeline"], max_gap_seconds=0.0,
