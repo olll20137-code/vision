@@ -35,7 +35,7 @@ def _valid_bbox(value: Any) -> list[float] | None:
 def _caption_tokens(value: Any) -> set[str]:
     if not isinstance(value, str):
         return set()
-    return set(re.findall(r"[^\\W_]+", value.casefold(), flags=re.UNICODE))
+    return set(re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE))
 
 
 def _build_scene_caption_candidates(frames: list[dict[str, Any]], *, min_jaccard: float = 0.5, max_candidates: int = 500) -> list[dict[str, Any]]:
