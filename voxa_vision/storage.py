@@ -168,6 +168,16 @@ def attach_job_to_session(session_id: str, job_id: str, attached_at: str) -> boo
     return True
 
 
+def detach_job_from_session(session_id: str, job_id: str) -> bool:
+    """Remove a job link from a session without deleting the underlying job."""
+    with connect() as connection:
+        cursor = connection.execute(
+            "DELETE FROM session_jobs WHERE session_id = ? AND job_id = ?",
+            (session_id, job_id),
+        )
+    return cursor.rowcount == 1
+
+
 def get_research_session(session_id: str) -> dict[str, Any] | None:
     with connect() as connection:
         session = connection.execute(
