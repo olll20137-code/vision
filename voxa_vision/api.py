@@ -15,7 +15,7 @@ from . import __version__
 from .models import CreateJobRequest, JobResponse
 from .evidence_package import build_evidence_package
 from .sources import assess_video_url
-from .storage import (attach_job_to_session, create_research_session, get_job, get_research_session, initialize_database, list_research_sessions, insert_job, utc_now)
+from .storage import (attach_job_to_session, detach_job_from_session, create_research_session, get_job, get_research_session, initialize_database, list_research_sessions, insert_job, utc_now)
 from .web_ui import INDEX_HTML
 
 
@@ -260,6 +260,17 @@ async def attach_session_job(session_id: str, job_id: str) -> dict:
     if not attach_job_to_session(session_id, job_id, utc_now().isoformat()):
         raise HTTPException(status_code=404, detail="Session or job not found")
     return {"session_id": session_id, "job_id": job_id, "status": "attached"}
+
+
+@app.delete(
+    "/v1/sessions/{session_id}/jobs/{job_id}",
+    dependencies=[Depends(verify_api_key)],
+)
+async def detach_session_job(session_id: str, job_id: str) -> dict:
+    """Remove a job from a session without deleting its job or media."""
+    if not detach_job_from_session(session_id, job_id):
+        raise HTTPException(status_code=404, detail="Session job link not found")
+    return {"session_id": session_id, "job_id": job_id, "status": "detached"}
 
 
 @app.get(
