@@ -51,6 +51,7 @@ small{opacity:.75}
 <a id="session-download" hidden>Download complete session evidence (JSON)</a>
 <div id="session-clips" aria-live="polite"></div>
 <pre id="session-evidence" aria-live="polite"></pre>
+<pre id="session-clip-detail" aria-live="polite"></pre>
 </section>
 <div id="status" role="status" aria-live="polite">Ready. The server must be running with a Voxa worker.</div>
 <div id="download"></div>
@@ -116,7 +117,21 @@ function renderSessionJobs(data){
         await loadSavedSessions();
       }catch(error){sessionState.textContent=error.message;remove.disabled=false;}
     });
-    row.append(label,remove);container.append(row);
+    row.append(label);
+    if(job.status==="completed"){
+      const view=document.createElement("button");
+      view.type="button";view.textContent="View this clip's evidence";view.style.marginTop="8px";
+      view.addEventListener("click",async()=>{
+        view.disabled=true;
+        try{
+          const detail=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/jobs/"+encodeURIComponent(job.job_id)+"/evidence");
+          document.getElementById("session-clip-detail").textContent=JSON.stringify(detail,null,2);
+        }catch(error){sessionState.textContent=error.message;}
+        finally{view.disabled=false;}
+      });
+      row.append(view);
+    }
+    row.append(remove);container.append(row);
   }
 }
 async function refreshSession(){
