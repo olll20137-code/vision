@@ -212,7 +212,7 @@ def test_session_comparison_indexes_transcripts_across_clips_without_merging_tim
         ]},
         "visual_analysis_status": "completed",
         "visual_analysis": {"status": "completed", "frame_results": [
-            {"timestamp_seconds": 3.0, "status": "completed", "caption": "A person near a window",
+            {"timestamp_seconds": 3.0, "status": "completed", "caption": "A person standing near a large window in a bright room",
              "objects": [{"label": "Person", "bbox_xyxy": [1, 2, 30, 60]}]},
         ]},
     }
@@ -223,7 +223,7 @@ def test_session_comparison_indexes_transcripts_across_clips_without_merging_tim
         ]},
         "visual_analysis_status": "completed",
         "visual_analysis": {"status": "completed", "frame_results": [
-            {"timestamp_seconds": 23.0, "status": "completed", "caption": "A person beside a table",
+            {"timestamp_seconds": 23.0, "status": "completed", "caption": "A person standing near a large window inside a bright room",
              "objects": [{"label": " person ", "bbox_xyxy": [10, 12, 50, 90]}]},
         ]},
     }
@@ -255,5 +255,9 @@ def test_session_comparison_indexes_transcripts_across_clips_without_merging_tim
     assert [item["job_id"] for item in visual_match["observations"]] == ["compare-a", "compare-b"]
     assert [item["timestamp_seconds"] for item in visual_match["observations"]] == [3.0, 23.0]
     assert visual_match["identity_status"] == "category_match_only"
+    assert payload["scene_caption_candidate_count"] == 1
+    scene_match = payload["scene_caption_candidates"][0]
+    assert [item["job_id"] for item in scene_match["observations"]] == ["compare-a", "compare-b"]
+    assert [item["timestamp_seconds"] for item in scene_match["observations"]] == [3.0, 23.0]
     assert missing.status_code == 404
 
