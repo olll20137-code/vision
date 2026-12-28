@@ -1,4 +1,4 @@
-"""Small SQLite persistence layer."""
+"""Small SQLite persistence and queue layer."""
 from __future__ import annotations
 
 import json
@@ -62,6 +62,47 @@ def update_job(job_id: str, *, status: str, metadata: dict[str, Any]) -> None:
             "UPDATE jobs SET status = ?, metadata_json = ? WHERE job_id = ?",
             (status, json.dumps(metadata), job_id),
         )
+
+
+def claim_next_job() -> dict[str, Any] | None:
+    """Atomically claim the oldest queued job for one worker."""
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return None
+        metadata = json.loads(row["metadata_json"])
+        metadata["stage"] = "processing"
+        cursor = connection.execute(
+            """UPDATE jobs SET status = 'processing', metadata_json = ?
+            WHERE job_id = ? AND status = 'queued'""",
+            (json.dumps(metadata), row["job_id"]),
+        )
+        if cursor.rowcount != 1:
+            return None
+        job = dict(row)
+        job["status"] = "processing"
+        job["metadata"] = metadata
+        job["media_accessible"] = bool(job["media_accessible"])
+        job.pop("metadata_json", None)
+        return job
+
+
+def recover_interrupted_jobs() -> int:
+    """Requeue work left in processing state after a worker restart."""
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT job_id, metadata_json FROM jobs WHERE status = 'processing'"
+        ).fetchall()
+        for row in rows:
+            metadata = json.loads(row["metadata_json"])
+            metadata["stage"] = "queued"
+            connection.execute(
+                "UPDATE jobs SET status = 'queued', metadata_json = ? WHERE job_id = ?",
+                (json.dumps(metadata), row["job_id"]),
+            )
+    return len(rows)
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:
