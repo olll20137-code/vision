@@ -25,6 +25,25 @@ def initialize_database() -> None:
     with connect() as connection:
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS research_sessions (
+                session_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS session_jobs (
+                session_id TEXT NOT NULL REFERENCES research_sessions(session_id) ON DELETE CASCADE,
+                job_id TEXT NOT NULL REFERENCES jobs(job_id) ON DELETE CASCADE,
+                attached_at TEXT NOT NULL,
+                PRIMARY KEY (session_id, job_id)
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS jobs (
                 job_id TEXT PRIMARY KEY,
                 status TEXT NOT NULL,
@@ -120,3 +139,52 @@ def get_job(job_id: str) -> dict[str, Any] | None:
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def create_research_session(session_id: str, title: str, created_at: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            "INSERT INTO research_sessions (session_id, title, created_at) VALUES (?, ?, ?)",
+            (session_id, title, created_at),
+        )
+
+
+def attach_job_to_session(session_id: str, job_id: str, attached_at: str) -> bool:
+    """Attach an existing job to a session; return False if either is missing."""
+    with connect() as connection:
+        session = connection.execute(
+            "SELECT 1 FROM research_sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        job = connection.execute(
+            "SELECT 1 FROM jobs WHERE job_id = ?", (job_id,)
+        ).fetchone()
+        if session is None or job is None:
+            return False
+        connection.execute(
+            "INSERT OR IGNORE INTO session_jobs (session_id, job_id, attached_at) VALUES (?, ?, ?)",
+            (session_id, job_id, attached_at),
+        )
+    return True
+
+
+def get_research_session(session_id: str) -> dict[str, Any] | None:
+    with connect() as connection:
+        session = connection.execute(
+            "SELECT session_id, title, created_at FROM research_sessions WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        if session is None:
+            return None
+        rows = connection.execute(
+            """SELECT j.*, sj.attached_at FROM session_jobs sj
+            JOIN jobs j ON j.job_id = sj.job_id
+            WHERE sj.session_id = ? ORDER BY sj.attached_at, j.created_at""",
+            (session_id,),
+        ).fetchall()
+    jobs = []
+    for row in rows:
+        item = dict(row)
+        item["media_accessible"] = bool(item["media_accessible"])
+        item["metadata"] = json.loads(item.pop("metadata_json"))
+        jobs.append(item)
+    return {**dict(session), "jobs": jobs}
