@@ -33,12 +33,6 @@ async def lifespan(_: FastAPI):
     yield
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    initialize_database()
-    yield
-
-
 app = FastAPI(
     title="Voxa Vision API",
     version=__version__,
@@ -47,10 +41,27 @@ app = FastAPI(
 )
 
 
+def _sanitize_result(value):
+    """Remove internal paths from nested result data before API serialization."""
+    if isinstance(value, dict):
+        sanitized = {}
+        for key, item in value.items():
+            if key in {"media_path", "result_dir"}:
+                continue
+            if key == "path" and isinstance(item, str):
+                sanitized[key] = Path(item).name
+            else:
+                sanitized[key] = _sanitize_result(item)
+        return sanitized
+    if isinstance(value, list):
+        return [_sanitize_result(item) for item in value]
+    return value
+
+
 def _public_job(job: dict) -> dict:
     """Do not expose internal filesystem paths through the API."""
     public = dict(job)
-    public["metadata"] = dict(job.get("metadata", {}))
+    public["metadata"] = _sanitize_result(dict(job.get("metadata", {})))
     public["metadata"].pop("media_path", None)
     public["metadata"].pop("result_dir", None)
     return public
