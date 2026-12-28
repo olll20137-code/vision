@@ -10,6 +10,8 @@ from typing import Any
 def build_scene_evidence_summaries(
     timeline: list[dict[str, Any]],
     context_windows: list[dict[str, Any]],
+    *,
+    visual_analysis_status: str = "unknown",
 ) -> list[dict[str, Any]]:
     """Summarize each context window without inferring actions or semantics."""
     summaries: list[dict[str, Any]] = []
@@ -52,6 +54,7 @@ def build_scene_evidence_summaries(
             "summary_id": window.get("window_id"),
             "start_seconds": window.get("start_seconds"),
             "end_seconds": window.get("end_seconds"),
+            "visual_analysis_status": visual_analysis_status,
             "visual_observations": {
                 "frame_captions": captions,
                 "object_detections": objects,
@@ -75,7 +78,8 @@ def build_scene_evidence_summaries(
                 "not a semantic scene description. Temporal co-occurrence does not "
                 "prove that speech refers to visible objects or that an action occurred. "
                 "No visual observation is present unless a completed frame-analysis "
-                "record appears under visual_observations."
+                "record appears under visual_observations. The visual_analysis_status "
+                "field reports whether the visual stage completed for the job."
             ),
         })
     return summaries
