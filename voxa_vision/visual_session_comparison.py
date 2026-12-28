@@ -31,6 +31,52 @@ def _valid_bbox(value: Any) -> list[float] | None:
     return box
 
 
+
+def _caption_tokens(value: Any) -> set[str]:
+    if not isinstance(value, str):
+        return set()
+    return set(re.findall(r"[^\\W_]+", value.casefold(), flags=re.UNICODE))
+
+
+def _build_scene_caption_candidates(frames: list[dict[str, Any]], *, min_jaccard: float = 0.5, max_candidates: int = 500) -> list[dict[str, Any]]:
+    """Find lexical caption-overlap hints across different source clips."""
+    candidates: list[dict[str, Any]] = []
+    for left_index, left in enumerate(frames):
+        left_tokens = left["caption_tokens"]
+        if len(left_tokens) < 4:
+            continue
+        for right in frames[left_index + 1:]:
+            if left["job_id"] == right["job_id"]:
+                continue
+            right_tokens = right["caption_tokens"]
+            if len(right_tokens) < 4:
+                continue
+            shared = left_tokens & right_tokens
+            if len(shared) < 3:
+                continue
+            union = left_tokens | right_tokens
+            similarity = len(shared) / len(union) if union else 0.0
+            if similarity < min_jaccard:
+                continue
+            candidates.append({
+                "similarity": round(similarity, 4),
+                "shared_terms": sorted(shared),
+                "observations": [
+                    {key: value for key, value in left.items() if key != "caption_tokens"},
+                    {key: value for key, value in right.items() if key != "caption_tokens"},
+                ],
+                "match_type": "lexical_scene_caption_overlap_candidate",
+                "interpretation_limit": (
+                    "The frame captions share words. This is a lexical retrieval hint, "
+                    "not proof that the frames depict the same scene, event, place, or "
+                    "people. Review the original sampled frames and surrounding evidence."
+                ),
+            })
+            if len(candidates) >= max_candidates:
+                return candidates
+    candidates.sort(key=lambda item: -item["similarity"])
+    return candidates
+
 def build_visual_observation_candidates(
     clips: list[dict[str, Any]],
     *,
@@ -43,6 +89,7 @@ def build_visual_observation_candidates(
 
     hits: dict[str, list[dict[str, Any]]] = defaultdict(list)
     visual_statuses: list[dict[str, Any]] = []
+    caption_frames: list[dict[str, Any]] = []
     total_observations = 0
     truncated = False
 
@@ -68,6 +115,19 @@ def build_visual_observation_candidates(
                 continue
             if not math.isfinite(timestamp) or timestamp < 0:
                 continue
+            caption = frame.get("caption")
+            caption_tokens = _caption_tokens(caption)
+            if len(caption_tokens) >= 4:
+                caption_frames.append({
+                    "job_id": job_id,
+                    "platform": clip.get("platform"),
+                    "timestamp_seconds": timestamp,
+                    "frame_index": frame_index,
+                    "caption": caption,
+                    "caption_tokens": caption_tokens,
+                    "timestamp_scope": "source_clip_local",
+                    "evidence_type": "sampled_frame_caption",
+                })
             objects = frame.get("objects") or []
             for object_index, obj in enumerate(objects):
                 if not isinstance(obj, dict):
@@ -123,8 +183,11 @@ def build_visual_observation_candidates(
     omitted_candidates = max(0, len(candidates) - max_candidates)
     candidates = candidates[:max_candidates]
 
+    caption_candidates = _build_scene_caption_candidates(caption_frames)
     return {
         "visual_observation_candidates": candidates,
+        "scene_caption_candidates": caption_candidates,
+        "scene_caption_candidate_count": len(caption_candidates),
         "visual_observation_count": total_observations,
         "visual_candidate_count": len(candidates),
         "visual_candidate_omitted_count": omitted_candidates,
