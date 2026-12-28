@@ -39,6 +39,7 @@ def test_extract_media_creates_sampled_frames_and_audio(tmp_path, monkeypatch):
     assert [frame.timestamp_seconds for frame in result.frames] == [0.0, 10.0, 20.0]
     assert all((output / Path(frame.path).name).is_file() for frame in result.frames)
     assert result.audio_path is not None
+    assert result.duration_seconds == 21.0
     assert (output / "audio_mono_16khz.wav").is_file()
 
 
