@@ -1,13 +1,14 @@
 from voxa_vision.visual_session_comparison import build_visual_observation_candidates
 
 
-def _clip(job_id, frames, status="completed"):
+def _clip(job_id, frames, status="completed", timeline=None):
     return {
         "job_id": job_id,
         "platform": "upload",
         "evidence": {
             "visual_analysis_status": status,
             "visual_analysis": {"status": status, "frame_results": frames},
+            "evidence_timeline": timeline or [],
         },
     }
 
@@ -136,3 +137,55 @@ def test_scene_caption_frame_limit_is_reported():
     ], max_caption_frames=2)
     assert result["scene_caption_observations_truncated"] is True
     assert result["scene_caption_candidate_count"] == 0
+
+
+def test_visual_observation_gets_nearby_audio_and_subtitle_context_only():
+    timeline = [
+        {
+            "timeline_index": 4, "timestamp_seconds": 8.0, "end_seconds": 9.5,
+            "modality": "audio", "evidence_type": "asr_segment",
+            "content": {"text": "Look at the door."}, "source": {"segment_index": 2},
+        },
+        {
+            "timeline_index": 5, "timestamp_seconds": 10.0, "end_seconds": 10.4,
+            "modality": "text", "evidence_type": "embedded_subtitle",
+            "content": {"text": "Look at the door."}, "source": {"cue_index": 3},
+        },
+        {
+            "timeline_index": 6, "timestamp_seconds": 14.0, "end_seconds": 15.0,
+            "modality": "audio", "evidence_type": "asr_segment",
+            "content": {"text": "Too far away."}, "source": {"segment_index": 3},
+        },
+    ]
+    result = build_visual_observation_candidates([
+        _clip("context-a", [_frame(10.0, [
+            {"label": "door", "bbox_xyxy": [0, 0, 10, 10]},
+        ], "A wooden door in a room")], timeline=timeline),
+        _clip("context-b", [_frame(30.0, [
+            {"label": "door", "bbox_xyxy": [0, 0, 10, 10]},
+        ], "A door beside a wall")]),
+    ])
+    context = result["visual_observation_candidates"][0]["observations"][0]["temporal_context"]
+    assert [item["evidence_type"] for item in context] == [
+        "embedded_subtitle", "asr_segment"
+    ]
+    assert context[0]["timestamp_delta_seconds"] == 0.0
+    assert context[1]["timestamp_delta_seconds"] == -2.0
+    assert context[0]["source"] == {"cue_index": 3}
+
+
+def test_visual_observation_context_is_empty_when_no_nearby_timeline_evidence():
+    timeline = [{
+        "timestamp_seconds": 50.0, "end_seconds": 51.0,
+        "modality": "audio", "evidence_type": "asr_segment",
+        "content": {"text": "Later speech."},
+    }]
+    result = build_visual_observation_candidates([
+        _clip("isolated-a", [_frame(1.0, [
+            {"label": "car", "bbox_xyxy": [0, 0, 10, 10]},
+        ], "A car on a road")], timeline=timeline),
+        _clip("isolated-b", [_frame(2.0, [
+            {"label": "car", "bbox_xyxy": [0, 0, 10, 10]},
+        ], "A car near a building")]),
+    ])
+    assert result["visual_observation_candidates"][0]["observations"][0]["temporal_context"] == []
