@@ -84,6 +84,13 @@ def build_evidence_timeline(analysis: dict[str, Any]) -> list[dict[str, Any]]:
                 {"frame_index": index, "object_index": object_index, "image_path": frame.get("image_path"), "model": visual.get("model")},
             )
 
+    for index, event in enumerate(analysis.get("visual_change_events") or []):
+        add(
+            event.get("timestamp_seconds"), event.get("timestamp_seconds"),
+            "video", "sampled_frame_change", event,
+            {"event_index": index, "evidence_type": event.get("evidence_type")},
+        )
+
     acoustics = analysis.get("acoustic_features") or {}
     for index, pause in enumerate(acoustics.get("pauses") or []):
         add(
