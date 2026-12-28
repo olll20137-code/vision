@@ -56,6 +56,14 @@ def insert_job(job: dict[str, Any]) -> None:
         )
 
 
+def update_job(job_id: str, *, status: str, metadata: dict[str, Any]) -> None:
+    with connect() as connection:
+        connection.execute(
+            "UPDATE jobs SET status = ?, metadata_json = ? WHERE job_id = ?",
+            (status, json.dumps(metadata), job_id),
+        )
+
+
 def get_job(job_id: str) -> dict[str, Any] | None:
     with connect() as connection:
         row = connection.execute(
