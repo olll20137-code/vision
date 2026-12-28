@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import quote, unquote, urlencode, urlparse
+from urllib.parse import unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 
