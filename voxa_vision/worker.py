@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .analysis import analyze_local_media
-from .storage import claim_next_job, recover_interrupted_jobs, update_job
+from .storage import claim_next_job, initialize_database, recover_interrupted_jobs, update_job
 
 
 def run_worker_once() -> bool:
@@ -46,6 +46,7 @@ def main() -> None:
     parser.add_argument("--poll-interval", type=float, default=2.0)
     args = parser.parse_args()
 
+    initialize_database()
     recover_interrupted_jobs()
     if args.once:
         run_worker_once()
