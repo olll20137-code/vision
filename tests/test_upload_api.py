@@ -14,7 +14,12 @@ def test_upload_is_queued_then_worker_processes_it(tmp_path, monkeypatch) -> Non
             "status": "completed",
             "language": language,
             "transcript": {"text": "Привет", "segments": []},
-            "frames": [],
+            "frames": [
+                {
+                    "timestamp_seconds": 10.0,
+                    "path": str(output_dir / "frames" / "sample_000001.jpg"),
+                }
+            ],
             "visual_analysis_status": "not_started",
         }
 
@@ -40,6 +45,8 @@ def test_upload_is_queued_then_worker_processes_it(tmp_path, monkeypatch) -> Non
         result = fetched.json()
         assert result["status"] == "completed"
         assert result["metadata"]["result"]["transcript"]["text"] == "Привет"
+        assert result["metadata"]["result"]["frames"][0]["path"] == "sample_000001.jpg"
+        assert str(tmp_path) not in str(result)
 
 
 def test_upload_rejects_unsupported_language(tmp_path, monkeypatch) -> None:
