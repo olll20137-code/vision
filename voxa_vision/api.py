@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import hmac
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
+from fastapi.responses import Response
 
 from . import __version__
 from .models import CreateJobRequest, JobResponse
@@ -200,3 +202,20 @@ async def read_job_evidence(job_id: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _sanitize_result(package)
 
+
+
+@app.get(
+    "/v1/jobs/{job_id}/evidence/download",
+    dependencies=[Depends(verify_api_key)],
+)
+async def download_job_evidence(job_id: str) -> Response:
+    """Download the portable evidence handoff as a UTF-8 JSON attachment."""
+    package = await read_job_evidence(job_id)
+    safe_job_id = "".join(char for char in job_id if char.isalnum() or char in "-_")
+    filename = f"voxa-evidence-{safe_job_id or 'job'}.json"
+    payload = json.dumps(package, ensure_ascii=False, indent=2) + "\\n"
+    return Response(
+        content=payload.encode("utf-8"),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
