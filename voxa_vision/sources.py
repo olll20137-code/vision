@@ -20,6 +20,12 @@ class SourceAssessment:
 
 
 _HOSTS: dict[str, tuple[str, str, str]] = {
+    "commons.wikimedia.org": (
+        "wikimedia_commons",
+        "wikimedia_commons_api",
+        "A Wikimedia Commons file page was recognized. Voxa can resolve public file "
+        "metadata through the Commons API and retrieve the listed media file.",
+    ),
     "youtube.com": (
         "youtube",
         "platform_api_or_authorized_media",
@@ -87,7 +93,7 @@ def assess_video_url(raw_url: str) -> SourceAssessment:
             match = details
             break
     if match is None:
-        raise ValueError("Unsupported video platform. Supported: YouTube, TikTok, Instagram, X, Twitch.")
+        raise ValueError("Unsupported video platform. Supported: Wikimedia Commons, YouTube, TikTok, Instagram, X, Twitch.")
 
     platform, access_mode, explanation = match
     normalized = parsed._replace(fragment="").geturl()
