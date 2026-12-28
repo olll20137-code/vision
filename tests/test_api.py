@@ -164,6 +164,9 @@ def test_browser_interface_is_served():
     assert "Nearby audio and subtitle context" in response.text
     assert "temporal_context_truncated" in response.text
     assert "No nearby audio or subtitle evidence." in response.text
+    assert 'id="moment-inspector"' in response.text
+    assert 'id="inspect-moment"' in response.text
+    assert "/context?at_seconds=" in response.text
     assert "/evidence/download" in response.text
     assert "textContent=JSON.stringify(data,null,2)" in response.text
 
