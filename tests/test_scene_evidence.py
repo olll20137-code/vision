@@ -25,13 +25,16 @@ def test_builds_structured_scene_summary_from_timeline_evidence():
         "end_seconds": 3.0, "timeline_indices": [0, 1, 2, 3, 4],
         "truncated": True, "omitted_window_count": 2,
     }]
-    summaries = build_scene_evidence_summaries(timeline, windows)
+    summaries = build_scene_evidence_summaries(
+        timeline, windows, visual_analysis_status="completed",
+    )
     assert len(summaries) == 1
     item = summaries[0]
     assert item["visual_observations"]["frame_captions"][0]["content"]["caption"] == "A person standing."
     assert item["visual_observations"]["object_detections"][0]["content"]["label"] == "person"
     assert item["audio_observations"]["transcript_segments"][0]["content"]["text"] == "Hello"
     assert item["subtitle_observations"][0]["content"]["text"] == "Hello!"
+    assert item["visual_analysis_status"] == "completed"
     assert item["truncated"] is True
     assert item["omitted_window_count"] == 2
     assert "not a semantic scene description" in item["interpretation_limit"]
@@ -46,6 +49,8 @@ def test_scene_summary_does_not_invent_visual_observations():
     summaries = build_scene_evidence_summaries(
         timeline,
         [{"window_id": "context_0001", "timeline_indices": [0]}],
+        visual_analysis_status="unavailable",
     )
+    assert summaries[0]["visual_analysis_status"] == "unavailable"
     assert summaries[0]["visual_observations"]["frame_captions"] == []
     assert summaries[0]["visual_observations"]["object_detections"] == []
