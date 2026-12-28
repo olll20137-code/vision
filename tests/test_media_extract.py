@@ -1,11 +1,9 @@
+from pathlib import Path
 import subprocess
 
 import pytest
 
-from voxa_vision.media_extract import (
-    MediaExtractionError,
-    extract_media,
-)
+from voxa_vision.media_extract import MediaExtractionError, extract_media
 from voxa_vision.media_probe import MediaInfo, MediaStream
 
 
@@ -31,8 +29,7 @@ def test_extract_media_creates_sampled_frames_and_audio(tmp_path, monkeypatch):
     monkeypatch.setattr("voxa_vision.media_extract.inspect_media_file", _fake_info)
 
     def fake_run(command, **kwargs):
-        target = command[-1]
-        with open(target, "wb") as stream:
+        with open(command[-1], "wb") as stream:
             stream.write(b"generated")
         return subprocess.CompletedProcess(command, 0, "", "")
 
