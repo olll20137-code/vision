@@ -7,13 +7,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
 
 from . import __version__
-from .analysis import analyze_local_media
 from .models import CreateJobRequest, JobResponse
 from .sources import assess_video_url
-from .storage import get_job, initialize_database, insert_job, update_job, utc_now
+from .storage import get_job, initialize_database, insert_job, utc_now
 
 
 MAX_UPLOAD_BYTES = int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024)))
@@ -37,36 +36,17 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="Voxa Vision API",
     version=__version__,
-    description="Evidence-first video analysis API with local upload processing.",
-    lifespan=lifespan,
+    description="Evidence-first video analysis API with a SQLite-backed media queue.",
 )
 
 
-def _process_uploaded_media(job_id: str, media_path: str, language: str) -> None:
-    """Run the first complete processing chain for an uploaded media file."""
-    update_job(job_id, status="processing", metadata={"stage": "media_analysis"})
-    try:
-        result = analyze_local_media(
-            media_path,
-            RESULT_ROOT / job_id,
-            language=language,
-        )
-        update_job(
-            job_id,
-            status="completed",
-            metadata={"stage": "completed", "result": result},
-        )
-    except Exception as exc:
-        update_job(
-            job_id,
-            status="failed",
-            metadata={"stage": "failed", "error": str(exc)[:1000]},
-        )
-    finally:
-        try:
-            Path(media_path).unlink(missing_ok=True)
-        except OSError:
-            pass
+def _public_job(job: dict) -> dict:
+    """Do not expose internal filesystem paths through the API."""
+    public = dict(job)
+    public["metadata"] = dict(job.get("metadata", {}))
+    public["metadata"].pop("media_path", None)
+    public["metadata"].pop("result_dir", None)
+    return public
 
 
 @app.get("/health")
@@ -98,7 +78,7 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         "metadata": {"stage": "source_assessment", "core_version": __version__},
     }
     insert_job(job)
-    return JobResponse(**job)
+    return JobResponse(**_public_job(job))
 
 
 @app.post(
@@ -108,11 +88,10 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
     dependencies=[Depends(verify_api_key)],
 )
 async def upload_media(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     language: str = Form(default="en"),
 ) -> JobResponse:
-    """Accept a user-provided media file and queue local processing."""
+    """Accept a user-provided media file and enqueue it for the worker."""
     if language not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=422, detail="language must be en, ru, or th")
     suffix = Path(file.filename or "").suffix.lower()
@@ -147,13 +126,18 @@ async def upload_media(
         "source_url": f"uploaded://{file.filename or 'media'}",
         "access_mode": "user_provided_file",
         "media_accessible": True,
-        "explanation": "User-provided media was received and queued for local analysis.",
+        "explanation": "User-provided media was received and added to the processing queue.",
         "created_at": utc_now().isoformat(),
-        "metadata": {"stage": "queued", "language": language, "upload_bytes": total},
+        "metadata": {
+            "stage": "queued",
+            "language": language,
+            "upload_bytes": total,
+            "media_path": str(media_path),
+            "result_dir": str(RESULT_ROOT / job_id),
+        },
     }
     insert_job(job)
-    background_tasks.add_task(_process_uploaded_media, job_id, str(media_path), language)
-    return JobResponse(**job)
+    return JobResponse(**_public_job(job))
 
 
 @app.get(
@@ -165,4 +149,4 @@ async def read_job(job_id: str) -> JobResponse:
     job = get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    return JobResponse(**job)
+    return JobResponse(**_public_job(job))
