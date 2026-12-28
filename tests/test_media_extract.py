@@ -70,3 +70,27 @@ def test_extract_media_rejects_missing_ffmpeg(tmp_path, monkeypatch):
     monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda _: None)
     with pytest.raises(MediaExtractionError, match="ffmpeg and ffprobe"):
         extract_media(source, tmp_path / "out")
+
+
+
+def test_extract_media_prioritizes_frames_around_scene_cuts(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    output = tmp_path / "out"
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("voxa_vision.media_extract.inspect_media_file", _fake_info)
+
+    def fake_run(command, **kwargs):
+        with open(command[-1], "wb") as stream:
+            stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(
+        source, output, frame_interval_seconds=10, max_frames=5,
+        extract_audio=False, extract_subtitles=False,
+        scene_change_timestamps=[5.0],
+    )
+    timestamps = [frame.timestamp_seconds for frame in result.frames]
+    assert timestamps == [0.0, 4.5, 5.0, 5.5, 10.0]
+    assert len(timestamps) <= 5
