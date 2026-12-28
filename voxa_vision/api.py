@@ -395,6 +395,8 @@ async def compare_research_session(session_id: str) -> dict:
             "evidence": package["evidence"],
         })
     comparison = build_session_comparison(clips)
+    from .visual_session_comparison import build_visual_observation_candidates
+    comparison.update(build_visual_observation_candidates(clips))
     comparison["session"] = {
         "session_id": session["session_id"],
         "title": session["title"],
