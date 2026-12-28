@@ -1,0 +1,99 @@
+from voxa_vision.visual_session_comparison import build_visual_observation_candidates
+
+
+def _clip(job_id, frames, status="completed"):
+    return {
+        "job_id": job_id,
+        "platform": "upload",
+        "evidence": {
+            "visual_analysis_status": status,
+            "visual_analysis": {"status": status, "frame_results": frames},
+        },
+    }
+
+
+def _frame(timestamp, objects, caption="A sampled scene"):
+    return {
+        "timestamp_seconds": timestamp,
+        "status": "completed",
+        "caption": caption,
+        "objects": objects,
+    }
+
+
+def test_same_object_category_is_linked_across_clips_with_local_evidence():
+    result = build_visual_observation_candidates([
+        _clip("clip-a", [_frame(2.5, [
+            {"label": "Person", "bbox_xyxy": [1, 2, 30, 60]},
+        ], "A person standing near a door")]),
+        _clip("clip-b", [_frame(19.0, [
+            {"label": " person ", "bbox_xyxy": [10, 12, 50, 90]},
+        ], "A person seated at a table")]),
+    ])
+
+    assert result["visual_candidate_count"] == 1
+    candidate = result["visual_observation_candidates"][0]
+    assert candidate["normalized_label"] == "person"
+    assert candidate["clip_count"] == 2
+    assert candidate["identity_status"] == "category_match_only"
+    assert [item["job_id"] for item in candidate["observations"]] == [
+        "clip-a", "clip-b"
+    ]
+    assert [item["timestamp_seconds"] for item in candidate["observations"]] == [
+        2.5, 19.0
+    ]
+    assert candidate["observations"][0]["bbox_xyxy"] == [1.0, 2.0, 30.0, 60.0]
+    assert candidate["observations"][1]["caption"] == "A person seated at a table"
+    assert all(item["timestamp_scope"] == "source_clip_local"
+               for item in candidate["observations"])
+    assert "same physical" in candidate["interpretation_limit"]
+
+
+def test_same_clip_repeated_label_does_not_create_cross_clip_candidate():
+    result = build_visual_observation_candidates([
+        _clip("clip-a", [
+            _frame(1, [{"label": "car", "bbox_xyxy": [0, 0, 10, 10]}]),
+            _frame(5, [{"label": "car", "bbox_xyxy": [1, 1, 11, 11]}]),
+        ]),
+    ])
+    assert result["visual_observation_count"] == 2
+    assert result["visual_observation_candidates"] == []
+
+
+def test_failed_frames_and_invalid_labels_are_not_indexed():
+    result = build_visual_observation_candidates([
+        _clip("clip-a", [
+            {"timestamp_seconds": 1, "status": "failed",
+             "objects": [{"label": "person"}]},
+            _frame(2, [
+                {"label": " ", "bbox_xyxy": [0, 0, 1, 1]},
+                {"label": "person", "bbox_xyxy": [0, 0, float("inf"), 1]},
+            ]),
+        ]),
+        _clip("clip-b", [_frame(3, [
+            {"label": "person", "bbox_xyxy": [0, 0, 10, 10]},
+        ])]),
+    ])
+    assert result["visual_observation_count"] == 2
+    assert result["visual_candidate_count"] == 1
+    assert result["visual_observation_candidates"][0]["observations"][0]["bbox_xyxy"] is None
+
+
+def test_candidate_and_observation_limits_are_explicit():
+    clips = [
+        _clip("clip-a", [_frame(0, [
+            {"label": "person", "bbox_xyxy": [0, 0, 1, 1]},
+            {"label": "car", "bbox_xyxy": [0, 0, 1, 1]},
+        ])]),
+        _clip("clip-b", [_frame(2, [
+            {"label": "person", "bbox_xyxy": [0, 0, 1, 1]},
+            {"label": "car", "bbox_xyxy": [0, 0, 1, 1]},
+        ])]),
+    ]
+    result = build_visual_observation_candidates(
+        clips, max_observations=3, max_candidates=1
+    )
+    assert result["visual_observation_count"] == 3
+    assert result["visual_observations_truncated"] is True
+    assert result["visual_candidate_count"] == 1
+    assert result["visual_candidate_omitted_count"] == 0
