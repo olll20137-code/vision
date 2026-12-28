@@ -201,3 +201,45 @@ def test_rename_research_session_updates_title_and_preserves_jobs(tmp_path, monk
     session = get_research_session("rename-session")
     assert session["title"] == "New title"
     assert [job["job_id"] for job in session["jobs"]] == ["rename-clip"]
+
+def test_session_comparison_indexes_transcripts_across_clips_without_merging_timestamps(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "session-comparison.sqlite3"))
+    initialize_database()
+    result_a = {
+        "status": "completed", "language": "en",
+        "transcript": {"text": "Hello world", "language": "en", "segments": [
+            {"start_seconds": 1.0, "end_seconds": 2.0, "text": "Hello, world!"},
+        ]},
+        "visual_analysis_status": "not_started",
+    }
+    result_b = {
+        "status": "completed", "language": "en",
+        "transcript": {"text": "hello world", "language": "en", "segments": [
+            {"start_seconds": 21.0, "end_seconds": 22.0, "text": " hello   WORLD "},
+        ]},
+        "visual_analysis_status": "not_started",
+    }
+    insert_job(_job("compare-a", "completed", result_a))
+    insert_job(_job("compare-b", "completed", result_b))
+    insert_job(_job("compare-pending", "processing"))
+    from voxa_vision.storage import create_research_session, attach_job_to_session
+    create_research_session("compare-session", "Comparison", "2026-12-29T00:00:00+00:00")
+    for index, job_id in enumerate(("compare-a", "compare-b", "compare-pending")):
+        assert attach_job_to_session(
+            "compare-session", job_id, f"2026-12-29T00:00:0{index + 1}+00:00"
+        )
+
+    with TestClient(api.app) as client:
+        response = client.get("/v1/sessions/compare-session/comparison")
+        missing = client.get("/v1/sessions/missing/comparison")
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["clip_count"] == 2
+    assert payload["pending_jobs"] == [{"job_id": "compare-pending", "status": "processing"}]
+    match = payload["repeated_exact_phrases"][0]
+    assert match["normalized_text"] == "hello world"
+    assert [item["start_seconds"] for item in match["occurrences"]] == [1.0, 21.0]
+    assert all(item["timestamp_scope"] == "source_clip_local" for item in payload["transcript_index"])
+    assert missing.status_code == 404
+
