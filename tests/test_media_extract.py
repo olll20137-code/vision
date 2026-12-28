@@ -92,5 +92,30 @@ def test_extract_media_prioritizes_frames_around_scene_cuts(tmp_path, monkeypatc
         scene_change_timestamps=[5.0],
     )
     timestamps = [frame.timestamp_seconds for frame in result.frames]
-    assert timestamps == [0.0, 4.5, 5.0, 5.5, 10.0]
+    assert timestamps == [0.0, 4.5, 5.5, 10.0, 20.999]
     assert len(timestamps) <= 5
+
+
+
+def test_extract_media_keeps_baseline_across_clip_with_many_scene_cuts(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("voxa_vision.media_extract.inspect_media_file", _fake_info)
+
+    def fake_run(command, **kwargs):
+        with open(command[-1], "wb") as stream:
+            stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(
+        source, tmp_path / "out", frame_interval_seconds=10, max_frames=6,
+        extract_audio=False, extract_subtitles=False,
+        scene_change_timestamps=[2.0, 5.0, 8.0, 12.0, 18.0],
+    )
+    timestamps = [frame.timestamp_seconds for frame in result.frames]
+    assert len(timestamps) <= 6
+    assert timestamps == sorted(timestamps)
+    assert timestamps[0] == 0.0
+    assert timestamps[-1] > 20.0
