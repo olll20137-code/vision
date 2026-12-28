@@ -53,7 +53,7 @@ jobs:
           )
           payload = result.to_dict()
           Path("artifacts/florence2/result.json").write_text(
-              json.dumps(payload, ensure_ascii=False, indent=2) + "\\n",
+              json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
           print(json.dumps(payload, ensure_ascii=False, indent=2))
