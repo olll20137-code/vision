@@ -96,7 +96,42 @@ inspectMomentButton.addEventListener("click",async()=>{
   momentResult.textContent="Retrieving timestamped evidence…";
   try{
     const data=await requestJson("/v1/jobs/"+encodeURIComponent(jobId)+"/context?at_seconds="+encodeURIComponent(at)+"&radius_seconds="+encodeURIComponent(radius));
-    momentResult.textContent=JSON.stringify(data,null,2);
+    momentResult.replaceChildren();
+    const summary=document.createElement("p");
+    summary.textContent=data.evidence_count+" evidence record(s) from "+data.range_seconds.start.toFixed(2)+"–"+data.range_seconds.end.toFixed(2)+" seconds.";
+    momentResult.append(summary);
+    if(data.evidence.length){
+      const list=document.createElement("ol");
+      for(const record of data.evidence){
+        const item=document.createElement("li");
+        const content=record.content||{};
+        const detail=typeof content.text==="string"?content.text:
+          (typeof content.caption==="string"?content.caption:JSON.stringify(content));
+        item.textContent=record.timestamp_seconds.toFixed(2)+"–"+record.end_seconds.toFixed(2)+" s | "+record.modality+" | "+record.evidence_type+" | "+detail;
+        list.append(item);
+      }
+      momentResult.append(list);
+    }else{
+      const empty=document.createElement("p");empty.textContent="No evidence records overlap this time window.";momentResult.append(empty);
+    }
+    for(const frame of data.source_frames){
+      const figure=document.createElement("figure");
+      const image=document.createElement("img");
+      image.alt="Source frame "+frame.frame_index+" from "+jobId;
+      image.loading="lazy";image.style.maxWidth="100%";image.style.height="auto";
+      const caption=document.createElement("figcaption");
+      caption.textContent="Source frame "+frame.frame_index;
+      figure.append(image,caption);momentResult.append(figure);
+      try{
+        const response=await fetch(frame.endpoint,{headers:headers()});
+        if(!response.ok)throw new Error("Frame unavailable ("+response.status+")");
+        const url=URL.createObjectURL(await response.blob());
+        framePreviewUrls.push(url);image.src=url;
+      }catch(error){caption.textContent+=" — "+error.message;}
+    }
+    const limits=document.createElement("p");
+    limits.textContent=data.interpretation_limit;
+    momentResult.append(limits);
   }catch(error){momentResult.textContent=error.message;}
   finally{inspectMomentButton.disabled=false;}
 });
