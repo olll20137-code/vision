@@ -39,6 +39,10 @@ small{opacity:.75}
 <label for="session-title">Session title</label>
 <input id="session-title" type="text" maxlength="200" value="Voxa research session">
 <button id="create-session" type="button">Create research session</button>
+<label for="saved-sessions">Saved sessions</label>
+<select id="saved-sessions"><option value="">Choose a saved session</option></select>
+<button id="load-session" type="button">Open saved session</button>
+<button id="refresh-sessions" type="button">Refresh saved sessions</button>
 <p id="session-state" role="status" aria-live="polite">No active session.</p>
 <label for="attach-job-id">Attach an existing job ID</label>
 <input id="attach-job-id" type="text" placeholder="Paste a Voxa job ID">
@@ -57,6 +61,9 @@ const downloadBox=document.getElementById("download");
 const submitButton=document.getElementById("submit");
 const keyInput=document.getElementById("api-key");
 const sessionTitle=document.getElementById("session-title");
+const savedSessions=document.getElementById("saved-sessions");
+const loadSessionButton=document.getElementById("load-session");
+const refreshSessionsButton=document.getElementById("refresh-sessions");
 const sessionState=document.getElementById("session-state");
 const sessionEvidence=document.getElementById("session-evidence");
 const sessionDownload=document.getElementById("session-download");
@@ -69,6 +76,19 @@ async function requestJson(url,options={}){
   const response=await fetch(url,{...options,headers:{...headers(),...(options.headers||{})}});
   if(!response.ok)throw new Error("Request failed ("+response.status+"): "+await response.text());
   return response.json();
+}
+async function loadSavedSessions(){
+  const data=await requestJson("/v1/sessions");
+  const selected=activeSessionId||savedSessions.value;
+  savedSessions.replaceChildren(new Option("Choose a saved session",""));
+  for(const session of data.sessions){
+    const option=new Option(
+      session.title+" — "+session.completed_count+"/"+session.job_count+" complete",
+      session.session_id
+    );
+    savedSessions.add(option);
+  }
+  if(selected)savedSessions.value=selected;
 }
 async function refreshSession(){
   if(!activeSessionId)return;
@@ -176,8 +196,23 @@ createSessionButton.addEventListener("click",async()=>{
     sessionState.textContent="Active session: "+data.title+" ("+activeSessionId+")";
     refreshSessionButton.disabled=false;
     sessionEvidence.textContent="";
+    await loadSavedSessions();
   }catch(error){sessionState.textContent=error.message;}
   finally{createSessionButton.disabled=false;}
+});
+loadSessionButton.addEventListener("click",async()=>{
+  const sessionId=savedSessions.value;
+  if(!sessionId){sessionState.textContent="Choose a saved session first.";return;}
+  activeSessionId=sessionId;
+  refreshSessionButton.disabled=false;
+  try{await refreshSession();}
+  catch(error){sessionState.textContent=error.message;}
+});
+refreshSessionsButton.addEventListener("click",async()=>{
+  refreshSessionsButton.disabled=true;
+  try{await loadSavedSessions();}
+  catch(error){sessionState.textContent=error.message;}
+  finally{refreshSessionsButton.disabled=false;}
 });
 attachJobButton.addEventListener("click",async()=>{
   if(!activeSessionId){sessionState.textContent="Create a session first.";return;}
@@ -191,6 +226,7 @@ attachJobButton.addEventListener("click",async()=>{
   }catch(error){sessionState.textContent=error.message;}
   finally{attachJobButton.disabled=false;}
 });
+loadSavedSessions().catch(error=>{sessionState.textContent=error.message;});
 refreshSessionButton.addEventListener("click",async()=>{
   refreshSessionButton.disabled=true;
   try{await refreshSession();}catch(error){sessionState.textContent=error.message;}
