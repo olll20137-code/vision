@@ -15,6 +15,8 @@ def build_recurring_entity_links(
     """Link exact object track IDs and speaker IDs seen in multiple summaries."""
     object_hits: dict[str, list[dict[str, Any]]] = defaultdict(list)
     speaker_hits: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    seen_object_evidence: set[tuple[str, Any]] = set()
+    seen_speaker_evidence: set[tuple[str, Any]] = set()
 
     for summary in scene_summaries:
         summary_id = summary.get("summary_id")
@@ -30,6 +32,10 @@ def build_recurring_entity_links(
             if not isinstance(track_id, str) or not track_id or track_id in seen_objects:
                 continue
             seen_objects.add(track_id)
+            evidence_key = (track_id, record.get("timeline_index"))
+            if evidence_key in seen_object_evidence:
+                continue
+            seen_object_evidence.add(evidence_key)
             object_hits[track_id].append({
                 "summary_id": summary_id,
                 "timestamp_seconds": record.get("timestamp_seconds"),
@@ -47,10 +53,17 @@ def build_recurring_entity_links(
             if not isinstance(speaker_id, str) or not speaker_id or speaker_id in seen_speakers:
                 continue
             seen_speakers.add(speaker_id)
+            source = record.get("source") or {}
+            source_turn = source.get("turn_index", record.get("timeline_index"))
+            evidence_key = (speaker_id, source_turn)
+            if evidence_key in seen_speaker_evidence:
+                continue
+            seen_speaker_evidence.add(evidence_key)
             speaker_hits[speaker_id].append({
                 "summary_id": summary_id,
                 "timestamp_seconds": record.get("timestamp_seconds"),
                 "timeline_index": record.get("timeline_index"),
+                "turn_index": source.get("turn_index"),
             })
 
     links: list[dict[str, Any]] = []
