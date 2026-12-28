@@ -134,7 +134,7 @@ def analyze_acoustics(
             silence_threshold_dbfs=silence_threshold_dbfs,
             mean_rms_dbfs=None, peak_rms_dbfs=None, p95_rms_dbfs=None,
             silence_duration_seconds=0.0, pauses=(),
-            speech_rate={"status": "unavailable"}, error=str(exc),
+            speech_rate={"status": "unavailable"}, error=str(exc) or type(exc).__name__,
         )
 
     if not levels:
