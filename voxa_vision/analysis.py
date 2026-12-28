@@ -116,6 +116,7 @@ def analyze_local_media(
     result = {
         "status": "completed",
         "language": language,
+        "duration_seconds": extracted.duration_seconds,
         "transcript": transcript.to_dict() if transcript else None,
         "subtitle_tracks": subtitle_tracks,
         "diarization": diarization_data,
