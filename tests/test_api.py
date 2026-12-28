@@ -94,3 +94,10 @@ def test_browser_interface_is_served():
     assert "Retrying automatically" in response.text
     assert "awaiting_media_access" in response.text
     assert "metadata?.stage" in response.text
+    assert 'id="research-session"' in response.text
+    assert 'id="create-session"' in response.text
+    assert 'id="attach-job"' in response.text
+    assert 'id="refresh-session"' in response.text
+    assert "/v1/sessions/" in response.text
+    assert "activeSessionId" in response.text
+    assert "textContent=JSON.stringify(data,null,2)" in response.text
