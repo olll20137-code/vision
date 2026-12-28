@@ -62,6 +62,8 @@ Do not expose port 8000 directly to the public internet. For remote access, put 
 
 ## Inspecting a moment by timestamp
 
+The analysis result includes the probed media duration. Moment inspection rejects timestamps beyond that duration instead of returning a misleading empty interval. The browser interface also rejects blank timestamp and radius fields.
+
 For a completed job, `GET /v1/jobs/{job_id}/context?at_seconds=12.5&radius_seconds=5` returns timeline records overlapping the requested time window, plus frame indices that can be opened through the existing authenticated frame endpoint. The radius defaults to five seconds and is limited to 0–60 seconds. This is timestamp-based retrieval only: temporal proximity does not establish semantic relevance, speaker identity, causation, or continuous visual activity. The browser interface includes an “Inspect a moment” panel for this endpoint.
 
 ## API
