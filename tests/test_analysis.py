@@ -33,6 +33,14 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
 
     monkeypatch.setattr(analysis, "extract_media", fake_extract)
     monkeypatch.setattr(analysis, "transcribe_audio", fake_transcribe)
+    monkeypatch.setattr(
+        analysis, "diarize_audio",
+        lambda *args, **kwargs: type("Diarization", (), {"to_dict": lambda self: {
+            "status": "completed", "backend": "test", "model": "test-model",
+            "turns": [{"start_seconds": 0.0, "end_seconds": 0.8, "speaker_id": "speaker_1"}],
+            "error": None,
+        }})(),
+    )
     result = analysis.analyze_local_media(
         tmp_path / "video.mp4", tmp_path / "out", language="en",
         frame_interval_seconds=5, max_frames=12, model_id="test-model",
@@ -45,6 +53,8 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     assert calls["asr"] == (str(audio), "en", "test-model")
     assert result["transcript"]["text"] == "Hello."
     assert result["subtitle_tracks"][0]["language"] == "en"
+    assert result["diarization"]["status"] == "completed"
+    assert result["speaker_attributions"][0]["speaker_id"] == "speaker_1"
     assert result["subtitle_tracks"][0]["status"] == "extracted"
     assert result["subtitle_comparisons"][0]["comparisons"][0]["status"] == "text_match"
     assert "Do not merge or overwrite" in result["subtitle_evidence_policy"]
@@ -64,6 +74,8 @@ def test_analyze_local_media_without_audio_returns_no_transcript(tmp_path, monke
         tmp_path / "video.mp4", tmp_path / "out", language="ru",
     )
     assert result["transcript"] is None
+    assert result["diarization"]["status"] == "not_started"
+    assert result["speaker_attributions"] == []
     assert result["subtitle_tracks"] == []
     assert result["subtitle_comparisons"] == []
     assert result["frames"] == []
