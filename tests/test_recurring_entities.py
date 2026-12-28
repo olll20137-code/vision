@@ -67,3 +67,14 @@ def test_does_not_call_single_window_observation_recurring():
         _summary("scene_b"),
     ]
     assert build_recurring_entity_links(summaries) == []
+
+def test_same_speaker_turn_repeated_in_two_windows_is_not_two_observations():
+    first = _record(4.0, {"speaker_id": "speaker_0"}, 10)
+    second = _record(4.0, {"speaker_id": "speaker_0"}, 10)
+    first["source"] = {"turn_index": 3}
+    second["source"] = {"turn_index": 3}
+    summaries = [
+        _summary("window_a", speakers=[first]),
+        _summary("window_b", speakers=[second]),
+    ]
+    assert build_recurring_entity_links(summaries) == []
