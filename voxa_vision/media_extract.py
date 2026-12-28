@@ -25,6 +25,7 @@ class ExtractionResult:
     frames: tuple[ExtractedFrame, ...]
     audio_path: str | None
     subtitles: tuple[SubtitleTrack, ...] = ()
+    duration_seconds: float | None = None
 
 
 def _validate_tools() -> tuple[str, str]:
@@ -195,4 +196,5 @@ def extract_media(
 
     return ExtractionResult(
         frames=tuple(frames), audio_path=audio_path, subtitles=subtitles,
+        duration_seconds=info.duration_seconds,
     )
