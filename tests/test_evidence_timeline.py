@@ -31,6 +31,10 @@ def test_build_evidence_timeline_keeps_modalities_separate_and_sorts_by_time():
         "prosody_features": {
             "pitch_track": [{"timestamp_seconds": 0.5, "f0_hz": 180.0, "periodicity": 0.9}],
         },
+        "scene_detection": {
+            "backend": "ffmpeg_scene_filter",
+            "events": [{"timestamp_seconds": 3.2, "event_type": "candidate_scene_cut"}],
+        },
     }
     timeline = build_evidence_timeline(analysis)
     assert [item["timestamp_seconds"] for item in timeline] == sorted(
@@ -39,7 +43,7 @@ def test_build_evidence_timeline_keeps_modalities_separate_and_sorts_by_time():
     assert {item["evidence_type"] for item in timeline} == {
         "asr_segment", "embedded_subtitle", "diarization_turn",
         "frame_caption", "frame_object_detection",
-        "low_energy_interval", "fundamental_frequency",
+        "low_energy_interval", "fundamental_frequency", "candidate_scene_cut",
     }
     asr = next(item for item in timeline if item["evidence_type"] == "asr_segment")
     assert asr["content"]["speaker_attribution"]["speaker_id"] == "speaker_1"
