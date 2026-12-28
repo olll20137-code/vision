@@ -1,0 +1,106 @@
+name: Real media smoke test
+
+on:
+  push:
+    branches:
+      - "feat/multilingual-asr-core"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  media-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Voxa with ASR dependencies
+        run: python -m pip install -e ".[asr]"
+
+      - name: Download public-domain interview sample
+        run: |
+          python - <<'PY'
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+
+          url = "https://upload.wikimedia.org/wikipedia/commons/6/6d/HelenHillInterview.theora.ogv"
+          target = Path("sample_media/helen_hill_interview.ogv")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          request = Request(url, headers={"User-Agent": "VoxaVisionIntegrationTest/0.1"})
+          with urlopen(request, timeout=60) as response, target.open("wb") as output:
+              while True:
+                  chunk = response.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  output.write(chunk)
+          size = target.stat().st_size
+          if size < 100_000:
+              raise RuntimeError(f"Downloaded media is unexpectedly small: {size} bytes")
+          print(f"Downloaded {target}: {size} bytes")
+          PY
+
+      - name: Run real local-media analysis
+        env:
+          VOXA_ASR_MODEL: openai/whisper-tiny
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from voxa_vision.analysis import analyze_local_media
+
+          result = analyze_local_media(
+              "sample_media/helen_hill_interview.ogv",
+              "artifacts/helen_hill",
+              language="en",
+              frame_interval_seconds=20.0,
+              max_frames=8,
+              model_id="openai/whisper-tiny",
+          )
+
+          transcript = result.get("transcript")
+          if not transcript or not transcript.get("text", "").strip():
+              raise RuntimeError("ASR returned an empty transcript")
+          if not transcript.get("segments"):
+              raise RuntimeError("ASR returned no timestamped transcript segments")
+          if not result.get("frames"):
+              raise RuntimeError("No video frames were extracted")
+          if result.get("visual_analysis_status") != "not_started":
+              raise RuntimeError("Visual-analysis status violates the evidence policy")
+
+          output = Path("artifacts")
+          output.mkdir(exist_ok=True)
+          (output / "smoke_result.json").write_text(
+              json.dumps(result, ensure_ascii=False, indent=2),
+              encoding="utf-8",
+          )
+          print("SMOKE TEST PASSED")
+          print(f"Transcript characters: {len(transcript['text'])}")
+          print(f"Timestamped segments: {len(transcript['segments'])}")
+          print(f"Extracted frames: {len(result['frames'])}")
+          print(f"Visual analysis: {result['visual_analysis_status']}")
+          print("Transcript preview:")
+          print(transcript["text"][:1200])
+          PY
+
+      - name: Upload smoke-test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxa-real-media-smoke-result
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
