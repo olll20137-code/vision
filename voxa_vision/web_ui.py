@@ -56,6 +56,7 @@ small{opacity:.75}
 <div id="session-clips" aria-live="polite"></div>
 <pre id="session-evidence" aria-live="polite"></pre>
 <pre id="session-clip-detail" aria-live="polite"></pre>
+<div id="session-frame-previews" aria-live="polite"></div>
 </section>
 <div id="status" role="status" aria-live="polite">Ready. The server must be running with a Voxa worker.</div>
 <div id="download"></div>
@@ -98,6 +99,34 @@ async function loadSavedSessions(){
     savedSessions.add(option);
   }
   if(selected)savedSessions.value=selected;
+}
+const framePreviewUrls=[];
+async function renderComparisonFramePreviews(comparison){
+  const container=document.getElementById("session-frame-previews");
+  for(const url of framePreviewUrls)URL.revokeObjectURL(url);
+  framePreviewUrls.length=0;
+  container.replaceChildren();
+  const observations=[];
+  for(const candidate of [...(comparison.visual_observation_candidates||[]),...(comparison.scene_caption_candidates||[])]){
+    for(const observation of candidate.observations||[])observations.push(observation);
+  }
+  const unique=new Map();
+  for(const item of observations)unique.set(item.job_id+":"+item.frame_index,item);
+  if(!unique.size)return;
+  const heading=document.createElement("h3");heading.textContent="Source frames for visual comparison";container.append(heading);
+  for(const item of unique.values()){
+    const card=document.createElement("figure");card.style.display="inline-flex";card.style.flexDirection="column";card.style.verticalAlign="top";card.style.maxWidth="260px";card.style.margin="8px";
+    const caption=document.createElement("figcaption");
+    caption.textContent=item.job_id+" — "+Number(item.timestamp_seconds).toFixed(2)+" s"+(item.caption?" | "+item.caption:"");
+    const img=document.createElement("img");img.alt="Source frame from "+item.job_id+" at "+item.timestamp_seconds+" seconds";img.loading="lazy";img.style.maxWidth="240px";img.style.height="auto";
+    const note=document.createElement("span");note.textContent="Loading source frame…";
+    card.append(img,caption,note);container.append(card);
+    try{
+      const response=await fetch("/v1/jobs/"+encodeURIComponent(item.job_id)+"/frames/"+encodeURIComponent(item.frame_index),{headers:headers()});
+      if(!response.ok)throw new Error("Frame unavailable ("+response.status+")");
+      const url=URL.createObjectURL(await response.blob());framePreviewUrls.push(url);img.src=url;note.textContent="Source frame "+item.frame_index;
+    }catch(error){note.textContent=error.message;}
+  }
 }
 function renderSessionJobs(data){
   const container=document.getElementById("session-clips");
@@ -304,6 +333,7 @@ compareSessionButton.addEventListener("click",async()=>{
   try{
     const comparison=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/comparison");
     document.getElementById("session-clip-detail").textContent=JSON.stringify(comparison,null,2);
+    await renderComparisonFramePreviews(comparison);
     sessionState.textContent="Comparison ready: "+comparison.clip_count+" completed clip(s), "+comparison.repeated_exact_phrases.length+" repeated exact phrase(s), "+comparison.context_overlap_candidates.length+" text context candidate(s), "+comparison.visual_candidate_count+" visual category candidate(s), "+comparison.scene_caption_candidate_count+" scene caption candidate(s), "+comparison.pending_jobs.length+" pending job(s).";
   }catch(error){sessionState.textContent=error.message;}
   finally{compareSessionButton.disabled=false;}
