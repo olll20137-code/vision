@@ -42,7 +42,8 @@ Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. Select
 - `POST /v1/jobs` with JSON: `{"url":"https://commons.wikimedia.org/wiki/File:Example.webm"}` queues a Wikimedia Commons acquisition attempt. Other supported platform URLs create source-assessment jobs only.
 - `POST /v1/uploads` accepts multipart fields `file` and `language` (`en`, `ru`, or `th`).
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including analysis results when completed.
-- `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits.\n- `GET /v1/jobs/{job_id}/evidence/download` returns the same handoff as a UTF-8 JSON file attachment (`voxa-evidence-<job_id>.json`) for saving or sharing.
+- `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits.
+- `GET /v1/jobs/{job_id}/evidence/download` returns the same handoff as a UTF-8 JSON file attachment (`voxa-evidence-<job_id>.json`) for saving or sharing.
 
 The default upload limit is 500 MiB. Configure it with `VOXA_MAX_UPLOAD_BYTES`; upload and result directories can be changed with `VOXA_UPLOAD_DIR` and `VOXA_RESULT_DIR`.
 
