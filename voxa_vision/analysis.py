@@ -10,6 +10,7 @@ from .diarization import diarize_audio
 from .media_extract import extract_media
 from .subtitle_compare import compare_subtitle_segments
 from .speaker_attribution import attribute_speakers
+from .prosody import analyze_prosody
 
 
 def analyze_local_media(
@@ -62,6 +63,13 @@ def analyze_local_media(
             "error": "No audio stream was available.",
         }
     )
+    prosody_features = (
+        analyze_prosody(extracted.audio_path).to_dict()
+        if extracted.audio_path else {
+            "status": "not_started",
+            "error": "No audio stream was available.",
+        }
+    )
     speaker_attributions = (
         [item.to_dict() for item in attribute_speakers(
             asr_segments=transcript.to_dict()["segments"] if transcript else [],
@@ -93,6 +101,7 @@ def analyze_local_media(
         "subtitle_tracks": subtitle_tracks,
         "diarization": diarization_data,
         "acoustic_features": acoustic_features,
+        "prosody_features": prosody_features,
         "speaker_attributions": speaker_attributions,
         "subtitle_comparisons": subtitle_comparisons,
         "subtitle_evidence_policy": (
