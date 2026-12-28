@@ -28,7 +28,7 @@ class SubtitleComparison:
 
 def _normalize(text: str) -> str:
     value = unicodedata.normalize("NFKC", text).casefold()
-    value = re.sub(r"[^\\w\\s]", " ", value, flags=re.UNICODE)
+    value = re.sub(r"[^\w\s]", " ", value, flags=re.UNICODE)
     return " ".join(value.split())
 
 
