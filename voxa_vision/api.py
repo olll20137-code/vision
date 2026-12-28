@@ -368,6 +368,43 @@ async def read_session_evidence(session_id: str) -> dict:
 
 
 @app.get(
+    "/v1/sessions/{session_id}/comparison",
+    dependencies=[Depends(verify_api_key)],
+)
+async def compare_research_session(session_id: str) -> dict:
+    """Build a conservative cross-clip transcript index for a saved session."""
+    from .session_comparison import build_session_comparison
+    session = get_research_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    clips = []
+    pending = []
+    for job in session["jobs"]:
+        if job["status"] != "completed":
+            pending.append({"job_id": job["job_id"], "status": job["status"]})
+            continue
+        try:
+            package = build_evidence_package(job)
+        except ValueError:
+            pending.append({"job_id": job["job_id"], "status": "missing_analysis"})
+            continue
+        clips.append({
+            "job_id": job["job_id"],
+            "platform": job["platform"],
+            "language": package["job"].get("language"),
+            "evidence": package["evidence"],
+        })
+    comparison = build_session_comparison(clips)
+    comparison["session"] = {
+        "session_id": session["session_id"],
+        "title": session["title"],
+        "created_at": session["created_at"],
+    }
+    comparison["pending_jobs"] = pending
+    return _sanitize_result(comparison)
+
+
+@app.get(
     "/v1/sessions/{session_id}/evidence/download",
     dependencies=[Depends(verify_api_key)],
 )
