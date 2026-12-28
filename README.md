@@ -19,7 +19,7 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 
 ## Run locally
 
-Requires Python 3.11 or newer and FFmpeg/ffprobe.
+Requires Python 3.11 or newer and FFmpeg/ffprobe. To enable local speaker diarization, install NVIDIA NeMo-Speech.cpp using its official installer (`curl -fsSL https://github.com/NVIDIA/NeMo-Speech.cpp/raw/main/scripts/install.sh | sh`). Voxa selects `nvidia/Nemotron-3-Diarization` by default; the runtime downloads the public model on first use. Set `VOXA_DIARIZATION_MODEL` to a local GGUF path or another supported model ID to override it. Diarization can be left unavailable without affecting ASR.
 
 ```bash
 python -m venv .venv
