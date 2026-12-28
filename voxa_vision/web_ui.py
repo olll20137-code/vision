@@ -49,6 +49,7 @@ small{opacity:.75}
 <button id="attach-job" type="button">Add job to session</button>
 <button id="refresh-session" type="button" disabled>Refresh session evidence</button>
 <a id="session-download" hidden>Download complete session evidence (JSON)</a>
+<div id="session-clips" aria-live="polite"></div>
 <pre id="session-evidence" aria-live="polite"></pre>
 </section>
 <div id="status" role="status" aria-live="polite">Ready. The server must be running with a Voxa worker.</div>
@@ -90,10 +91,39 @@ async function loadSavedSessions(){
   }
   if(selected)savedSessions.value=selected;
 }
+function renderSessionJobs(data){
+  const container=document.getElementById("session-clips");
+  container.replaceChildren();
+  const jobs=[
+    ...data.clips.map(clip=>({job_id:clip.job_id,status:"completed"})),
+    ...data.pending_jobs
+  ];
+  if(!jobs.length){
+    const empty=document.createElement("p");empty.textContent="No videos attached to this session.";container.append(empty);return;
+  }
+  for(const job of jobs){
+    const row=document.createElement("div");
+    row.style.display="flex";row.style.alignItems="center";row.style.gap="12px";row.style.flexWrap="wrap";
+    const label=document.createElement("span");
+    label.textContent=job.job_id+" — "+job.status;
+    const remove=document.createElement("button");
+    remove.type="button";remove.textContent="Remove from session";remove.style.marginTop="8px";
+    remove.addEventListener("click",async()=>{
+      remove.disabled=true;
+      try{
+        await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/jobs/"+encodeURIComponent(job.job_id),{method:"DELETE"});
+        await refreshSession();
+        await loadSavedSessions();
+      }catch(error){sessionState.textContent=error.message;remove.disabled=false;}
+    });
+    row.append(label,remove);container.append(row);
+  }
+}
 async function refreshSession(){
   if(!activeSessionId)return;
   const data=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/evidence");
   sessionEvidence.textContent=JSON.stringify(data,null,2);
+  renderSessionJobs(data);
   sessionState.textContent="Session: "+data.session.title+" | "+data.clip_count+" completed clip(s) | "+data.pending_jobs.length+" pending job(s).";
   sessionDownload.hidden=false;
   sessionDownload.href="/v1/sessions/"+encodeURIComponent(activeSessionId)+"/evidence/download";
