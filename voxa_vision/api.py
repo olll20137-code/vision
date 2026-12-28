@@ -281,7 +281,7 @@ async def read_session_evidence(session_id: str) -> dict:
             "evidence": package["evidence"],
             "limitations": package["limitations"],
         })
-    return {
+    return _sanitize_result({
         "package_type": "voxa_vision_research_session",
         "schema_version": "1.0",
         "session": {
@@ -298,7 +298,7 @@ async def read_session_evidence(session_id: str) -> dict:
             "matching identities across clips. Similar labels, names, or transcript "
             "phrases are not proof that two observations refer to the same entity."
         ),
-    }
+    })
 
 
 @app.get(
