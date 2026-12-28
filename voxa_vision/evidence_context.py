@@ -74,6 +74,7 @@ def build_evidence_context_windows(
             })
 
     windows: list[dict[str, Any]] = []
+    omitted_window_count = max(0, len(merged) - max_windows)
     for index, group in enumerate(merged[:max_windows]):
         start = group["window_start_seconds"]
         end = group["window_end_seconds"]
@@ -107,6 +108,10 @@ def build_evidence_context_windows(
             "timeline_indices": evidence_indices,
             "modalities": sorted(modalities),
             "evidence_types": sorted(evidence_types),
+            "truncated": omitted_window_count > 0 and index == max_windows - 1,
+            "omitted_window_count": (
+                omitted_window_count if index == max_windows - 1 else 0
+            ),
             "interpretation_limit": (
                 "Evidence is grouped by timestamp proximity only. Co-occurrence "
                 "does not establish semantic relevance, interaction, or causation."
