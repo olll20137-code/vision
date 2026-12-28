@@ -66,7 +66,7 @@ Do not expose port 8000 directly to the public internet. For remote access, put 
 - `POST /v1/jobs` with JSON: `{"url":"https://commons.wikimedia.org/wiki/File:Example.webm"}` queues a Wikimedia Commons acquisition attempt. Other supported platform URLs create source-assessment jobs only.
 - `POST /v1/uploads` accepts multipart fields `file` and `language` (`en`, `ru`, or `th`).
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including analysis results when completed.
-- `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits, including bounded context windows around visual-change anchors and structured, modality-separated scene-evidence summaries.
+- `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits, including bounded context windows around visual-change anchors and structured, modality-separated scene-evidence summaries. `GET /v1/jobs/{job_id}/frames/{frame_index}` serves one successfully analyzed source frame for authenticated review and rejects paths outside that job's result directory.
 - `GET /v1/jobs/{job_id}/evidence/download` returns the same handoff as a UTF-8 JSON file attachment (`voxa-evidence-<job_id>.json`) for saving or sharing.
 - `GET /v1/sessions` lists saved research sessions with job counts.
 - `PATCH /v1/sessions/{session_id} renames a saved research session without changing its attached jobs.
