@@ -1,13 +1,16 @@
 name: Wikimedia Commons acquisition smoke test
 
 on:
-  push:
-    branches:
-      - "feat/multilingual-asr-core"
+  # This test downloads a real file from Wikimedia. Keep it manual because
+  # Commons rate-limits shared CI runners with HTTP 429 responses.
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: voxa-commons-live-smoke
+  cancel-in-progress: false
 
 jobs:
   commons-acquisition-smoke:
