@@ -274,6 +274,37 @@ async def detach_session_job(session_id: str, job_id: str) -> dict:
 
 
 @app.get(
+    "/v1/sessions/{session_id}/jobs/{job_id}/evidence",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_session_clip_evidence(session_id: str, job_id: str) -> dict:
+    """Return one clip's evidence only when it belongs to the requested session."""
+    session = get_research_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    job = next((item for item in session["jobs"] if item["job_id"] == job_id), None)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job is not attached to this session")
+    if job["status"] != "completed":
+        raise HTTPException(status_code=409, detail="Clip evidence is available only after processing is completed.")
+    try:
+        package = build_evidence_package(job)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _sanitize_result({
+        "session_id": session_id,
+        "clip": {
+            "job_id": job_id,
+            "platform": job["platform"],
+            "source_url": job["source_url"],
+            "language": package["job"].get("language"),
+            "evidence": package["evidence"],
+            "limitations": package["limitations"],
+        },
+    })
+
+
+@app.get(
     "/v1/sessions/{session_id}/evidence",
     dependencies=[Depends(verify_api_key)],
 )
