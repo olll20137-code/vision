@@ -1,9 +1,8 @@
 name: Real media smoke test
 
 on:
-  push:
-    branches:
-      - "feat/multilingual-asr-core"
+  # Downloads a real Wikimedia file; run on demand to avoid shared-runner
+  # rate limits affecting the deterministic test suite.
   workflow_dispatch:
 
 permissions:
