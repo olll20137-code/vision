@@ -107,6 +107,7 @@ def test_browser_interface_is_served():
     assert 'id="session-download"' in response.text
     assert 'id="session-clips"' in response.text
     assert "Remove from session" in response.text
+    assert "Compare transcripts across clips" in response.text
     assert "/evidence/download" in response.text
     assert "textContent=JSON.stringify(data,null,2)" in response.text
 
