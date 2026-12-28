@@ -63,6 +63,7 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     assert result["diarization"]["status"] == "completed"
     assert result["acoustic_features"]["status"] == "completed"
     assert result["acoustic_features"]["mean_rms_dbfs"] == -18.0
+    assert result["prosody_features"]["status"] == "failed"
     assert result["speaker_attributions"][0]["speaker_id"] == "speaker_1"
     assert result["subtitle_tracks"][0]["status"] == "extracted"
     assert result["subtitle_comparisons"][0]["comparisons"][0]["status"] == "text_match"
@@ -85,6 +86,7 @@ def test_analyze_local_media_without_audio_returns_no_transcript(tmp_path, monke
     assert result["transcript"] is None
     assert result["diarization"]["status"] == "not_started"
     assert result["acoustic_features"]["status"] == "not_started"
+    assert result["prosody_features"]["status"] == "not_started"
     assert result["speaker_attributions"] == []
     assert result["subtitle_tracks"] == []
     assert result["subtitle_comparisons"] == []
