@@ -131,7 +131,7 @@ def test_download_session_evidence_returns_utf8_json(monkeypatch):
 
 
 def test_list_research_sessions_endpoint(tmp_path, monkeypatch):
-    from voxa_vision.storage import create_research_session
+    from voxa_vision.storage import create_research_session, initialize_database
 
     monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "list-sessions.sqlite3"))
     initialize_database()
