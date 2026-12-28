@@ -198,6 +198,8 @@ async def read_job_frame(job_id: str, frame_index: int) -> FileResponse:
     job = get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    if job.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="Frame images are available only after processing is completed")
     analysis = (job.get("metadata") or {}).get("result")
     visual = analysis.get("visual_analysis") if isinstance(analysis, dict) else None
     frames = visual.get("frame_results") if isinstance(visual, dict) else None
