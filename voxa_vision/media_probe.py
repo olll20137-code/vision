@@ -26,6 +26,7 @@ class MediaStream:
     height: int | None = None
     sample_rate: int | None = None
     channels: int | None = None
+    tags: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -43,11 +44,7 @@ def inspect_media_file(
     timeout_seconds: int = 20,
     max_size_bytes: int = 2_000_000_000,
 ) -> MediaInfo:
-    """Read metadata from an existing local file using ffprobe.
-
-    The function does not read the media into memory. It rejects missing,
-    non-regular, empty, and oversized files before invoking ffprobe.
-    """
+    """Read metadata from an existing local file using ffprobe."""
     executable = shutil.which("ffprobe")
     if executable is None:
         raise MediaProbeError("ffprobe is not installed or is not on PATH.")
@@ -66,19 +63,15 @@ def inspect_media_file(
         raise MediaProbeError("Media file exceeds the configured size limit.")
 
     command = [
-        executable,
-        "-v", "error",
-        "-show_entries",
-        "format=duration,format_name,size:stream=index,codec_type,codec_name,width,height,sample_rate,channels",
-        "-of", "json",
-        str(media_path.resolve()),
+        executable, "-v", "error", "-show_entries",
+        "format=duration,format_name,size:"
+        "stream=index,codec_type,codec_name,width,height,sample_rate,channels:"
+        "stream_tags=language,title,handler_name",
+        "-of", "json", str(media_path.resolve()),
     ]
     try:
         completed = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
+            command, check=False, capture_output=True, text=True,
             timeout=timeout_seconds,
         )
     except subprocess.TimeoutExpired as exc:
@@ -119,17 +112,22 @@ def inspect_media_file(
             except (TypeError, ValueError):
                 return None
 
-        streams.append(
-            MediaStream(
-                index=index,
-                codec_type=codec_type,
-                codec_name=raw.get("codec_name"),
-                width=optional_int("width"),
-                height=optional_int("height"),
-                sample_rate=optional_int("sample_rate"),
-                channels=optional_int("channels"),
-            )
-        )
+        raw_tags = raw.get("tags") or {}
+        tags = {
+            str(key).lower(): str(value)
+            for key, value in raw_tags.items()
+            if key in {"language", "title", "handler_name"} and value is not None
+        } if isinstance(raw_tags, dict) else None
+        streams.append(MediaStream(
+            index=index,
+            codec_type=codec_type,
+            codec_name=raw.get("codec_name"),
+            width=optional_int("width"),
+            height=optional_int("height"),
+            sample_rate=optional_int("sample_rate"),
+            channels=optional_int("channels"),
+            tags=tags or None,
+        ))
 
     return MediaInfo(
         path=str(media_path.resolve()),

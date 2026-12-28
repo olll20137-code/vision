@@ -1,4 +1,4 @@
-"""Bounded CPU-friendly extraction of frames and audio from local media files."""
+"""Bounded CPU-friendly extraction of frames, audio, and embedded subtitles."""
 from __future__ import annotations
 
 import shutil
@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .media_probe import MediaProbeError, inspect_media_file
+from .subtitles import SubtitleTrack, extract_subtitle_tracks
 
 
 class MediaExtractionError(RuntimeError):
@@ -23,6 +24,7 @@ class ExtractedFrame:
 class ExtractionResult:
     frames: tuple[ExtractedFrame, ...]
     audio_path: str | None
+    subtitles: tuple[SubtitleTrack, ...] = ()
 
 
 def _validate_tools() -> tuple[str, str]:
@@ -55,14 +57,14 @@ def extract_media(
     frame_interval_seconds: float = 10.0,
     max_frames: int = 120,
     extract_audio: bool = True,
+    extract_subtitles: bool = True,
     timeout_seconds: int = 300,
     max_size_bytes: int = 2_000_000_000,
 ) -> ExtractionResult:
-    """Extract sampled JPEG frames and optional mono 16 kHz WAV audio.
+    """Extract sampled JPEG frames, optional WAV audio, and embedded subtitles.
 
-    Input must be an existing local file. Remote URLs are deliberately not
-    accepted. Frame extraction is bounded by max_frames and audio is streamed
-    by FFmpeg rather than loaded into Python memory.
+    Subtitle tracks remain separate from ASR output and preserve stream
+    metadata and source paths. Unsupported subtitle codecs are reported.
     """
     if frame_interval_seconds <= 0:
         raise MediaExtractionError("frame_interval_seconds must be greater than zero.")
@@ -71,8 +73,13 @@ def extract_media(
 
     ffmpeg, _ = _validate_tools()
     media_path = Path(path).expanduser()
-    info = inspect_media_file(media_path, timeout_seconds=min(timeout_seconds, 60),
-                              max_size_bytes=max_size_bytes)
+    try:
+        info = inspect_media_file(
+            media_path, timeout_seconds=min(timeout_seconds, 60),
+            max_size_bytes=max_size_bytes,
+        )
+    except MediaProbeError as exc:
+        raise MediaExtractionError(str(exc)) from exc
     if info.duration_seconds is None or info.duration_seconds <= 0:
         raise MediaExtractionError("Media duration is unavailable or invalid.")
 
@@ -120,4 +127,20 @@ def extract_media(
             raise MediaExtractionError("FFmpeg did not produce the expected audio file.")
         audio_path = str(wav_path.resolve())
 
-    return ExtractionResult(frames=tuple(frames), audio_path=audio_path)
+    subtitles: tuple[SubtitleTrack, ...] = ()
+    if extract_subtitles:
+        try:
+            subtitles = extract_subtitle_tracks(
+                media_path, destination, timeout_seconds=min(timeout_seconds, 120),
+                max_size_bytes=max_size_bytes,
+            )
+        except Exception as exc:
+            # Subtitle failure must not suppress the primary audio/video result.
+            subtitles = (SubtitleTrack(
+                stream_index=-1, codec_name=None, language=None, title=None,
+                status="inspection_failed", error=str(exc),
+            ),)
+
+    return ExtractionResult(
+        frames=tuple(frames), audio_path=audio_path, subtitles=subtitles,
+    )

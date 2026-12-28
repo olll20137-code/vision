@@ -17,37 +17,37 @@ def analyze_local_media(
     max_frames: int = 120,
     model_id: str | None = None,
 ) -> dict[str, Any]:
-    """Create a timestamped transcript and sampled-frame manifest.
+    """Create ASR transcript, embedded subtitle tracks, and sampled-frame manifest.
 
-    The input must be a local file the caller is authorized to process.
-    This function does not download remote URLs or claim visual understanding:
-    it extracts frames for a later vision-analysis stage.
+    ASR and embedded subtitles are kept as distinct evidence sources. Extracted
+    frames are not visual findings until a vision model has inspected them.
     """
     extracted = extract_media(
-        media_path,
-        output_dir,
+        media_path, output_dir,
         frame_interval_seconds=frame_interval_seconds,
         max_frames=max_frames,
         extract_audio=True,
+        extract_subtitles=True,
     )
 
     transcript = None
     if extracted.audio_path:
         transcript = transcribe_audio(
-            extracted.audio_path,
-            language=language,
-            model_id=model_id,
+            extracted.audio_path, language=language, model_id=model_id,
         )
 
+    subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     return {
         "status": "completed",
         "language": language,
         "transcript": transcript.to_dict() if transcript else None,
+        "subtitle_tracks": subtitle_tracks,
+        "subtitle_evidence_policy": (
+            "Embedded subtitle tracks are source text, not ASR output. "
+            "Do not merge or overwrite either source; compare them separately."
+        ),
         "frames": [
-            {
-                "timestamp_seconds": frame.timestamp_seconds,
-                "path": frame.path,
-            }
+            {"timestamp_seconds": frame.timestamp_seconds, "path": frame.path}
             for frame in extracted.frames
         ],
         "visual_analysis_status": "not_started",

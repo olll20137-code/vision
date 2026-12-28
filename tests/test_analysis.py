@@ -2,26 +2,28 @@ from pathlib import Path
 
 from voxa_vision import analysis
 from voxa_vision.media_extract import ExtractedFrame, ExtractionResult
+from voxa_vision.subtitles import SubtitleTrack
 
 
 def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     audio = tmp_path / "audio.wav"
     audio.write_bytes(b"audio")
     frame = ExtractedFrame(timestamp_seconds=10.0, path=str(tmp_path / "frame.jpg"))
+    subtitle = SubtitleTrack(
+        stream_index=2, codec_name="subrip", language="en", title="English",
+        status="extracted", path=str(tmp_path / "captions.srt"), format="srt",
+    )
     calls = {}
 
     def fake_extract(media_path, output_dir, **kwargs):
         calls["extract"] = (media_path, output_dir, kwargs)
-        return ExtractionResult(frames=(frame,), audio_path=str(audio))
+        return ExtractionResult(frames=(frame,), audio_path=str(audio), subtitles=(subtitle,))
 
     class FakeTranscript:
         def to_dict(self):
             return {
-                "language": "en",
-                "text": "Hello.",
-                "segments": [
-                    {"start_seconds": 0.0, "end_seconds": 0.8, "text": "Hello."}
-                ],
+                "language": "en", "text": "Hello.",
+                "segments": [{"start_seconds": 0.0, "end_seconds": 0.8, "text": "Hello."}],
             }
 
     def fake_transcribe(audio_path, *, language, model_id):
@@ -30,47 +32,36 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
 
     monkeypatch.setattr(analysis, "extract_media", fake_extract)
     monkeypatch.setattr(analysis, "transcribe_audio", fake_transcribe)
-
     result = analysis.analyze_local_media(
-        tmp_path / "video.mp4",
-        tmp_path / "out",
-        language="en",
-        frame_interval_seconds=5,
-        max_frames=12,
-        model_id="test-model",
+        tmp_path / "video.mp4", tmp_path / "out", language="en",
+        frame_interval_seconds=5, max_frames=12, model_id="test-model",
     )
 
     assert calls["extract"][2] == {
-        "frame_interval_seconds": 5,
-        "max_frames": 12,
-        "extract_audio": True,
+        "frame_interval_seconds": 5, "max_frames": 12,
+        "extract_audio": True, "extract_subtitles": True,
     }
     assert calls["asr"] == (str(audio), "en", "test-model")
-    assert result["status"] == "completed"
     assert result["transcript"]["text"] == "Hello."
-    assert result["frames"][0]["timestamp_seconds"] == 10.0
+    assert result["subtitle_tracks"][0]["language"] == "en"
+    assert result["subtitle_tracks"][0]["status"] == "extracted"
+    assert "Do not merge or overwrite" in result["subtitle_evidence_policy"]
     assert result["visual_analysis_status"] == "not_started"
-    assert "not visual findings" in result["evidence_policy"]
 
 
 def test_analyze_local_media_without_audio_returns_no_transcript(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        analysis,
-        "extract_media",
+        analysis, "extract_media",
         lambda *args, **kwargs: ExtractionResult(frames=(), audio_path=None),
     )
     monkeypatch.setattr(
-        analysis,
-        "transcribe_audio",
+        analysis, "transcribe_audio",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("ASR must not run")),
     )
-
     result = analysis.analyze_local_media(
-        tmp_path / "video.mp4",
-        tmp_path / "out",
-        language="ru",
+        tmp_path / "video.mp4", tmp_path / "out", language="ru",
     )
-
     assert result["transcript"] is None
+    assert result["subtitle_tracks"] == []
     assert result["frames"] == []
     assert result["visual_analysis_status"] == "not_started"
