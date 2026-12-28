@@ -33,12 +33,19 @@ def analyze_local_media(
     ASR and embedded subtitles are kept as distinct evidence sources. Extracted
     frames are not visual findings until a vision model has inspected them.
     """
+    scene_detection = detect_scene_changes(media_path)
+    scene_timestamps = [
+        event["timestamp_seconds"]
+        for event in scene_detection.get("events", [])
+        if isinstance(event.get("timestamp_seconds"), (int, float))
+    ]
     extracted = extract_media(
         media_path, output_dir,
         frame_interval_seconds=frame_interval_seconds,
         max_frames=max_frames,
         extract_audio=True,
         extract_subtitles=True,
+        scene_change_timestamps=scene_timestamps,
     )
 
     transcript = None
@@ -86,7 +93,6 @@ def analyze_local_media(
 
     visual_analysis = analyze_frames(extracted.frames)
     visual_analysis_data = visual_analysis.to_dict()
-    scene_detection = detect_scene_changes(media_path)
 
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     subtitle_comparisons = []
