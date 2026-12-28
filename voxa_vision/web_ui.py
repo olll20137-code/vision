@@ -45,12 +45,24 @@ const keyInput=document.getElementById("api-key");
 function headers(){const key=keyInput.value.trim();return key?{"X-API-Key":key}:{};}
 function showStatus(message){statusBox.textContent=message;}
 async function poll(jobId){
+  let consecutiveErrors=0;
   for(;;){
     await new Promise(resolve=>setTimeout(resolve,2000));
-    const response=await fetch("/v1/jobs/"+encodeURIComponent(jobId),{headers:headers()});
-    if(!response.ok)throw new Error("Could not read job status ("+response.status+").");
+    let response;
+    try{
+      response=await fetch("/v1/jobs/"+encodeURIComponent(jobId),{headers:headers()});
+    }catch(error){
+      consecutiveErrors++;
+      showStatus("Connection interrupted ("+consecutiveErrors+"/5). Retrying automatically…");
+      if(consecutiveErrors>=5)throw new Error("Could not reconnect to Voxa after 5 attempts. The job may still be running; its ID is "+jobId+".");
+      await new Promise(resolve=>setTimeout(resolve,Math.min(10000,consecutiveErrors*2000)));
+      continue;
+    }
+    if(!response.ok)throw new Error("Could not read job status ("+response.status+"). Check the API key and server.");
+    consecutiveErrors=0;
     const job=await response.json();
-    showStatus("Job: "+job.job_id+"\nStatus: "+job.status+"\n"+job.explanation);
+    const stage=job.metadata?.stage||job.status;
+    showStatus("Job: "+job.job_id+"\\nStatus: "+job.status+"\\nStage: "+stage+"\\n"+job.explanation);
     if(job.status==="completed"){
       const link=document.createElement("a");
       link.href="/v1/jobs/"+encodeURIComponent(jobId)+"/evidence/download";
@@ -65,7 +77,7 @@ async function poll(jobId){
           }).then(blob=>{
             const url=URL.createObjectURL(blob);
             const a=document.createElement("a");a.href=url;a.download="voxa-evidence-"+jobId+".json";a.click();
-            URL.revokeObjectURL(url);
+            setTimeout(()=>URL.revokeObjectURL(url),1000);
           }).catch(error=>showStatus(error.message));
         }
       });
@@ -75,6 +87,13 @@ async function poll(jobId){
     if(job.status==="failed"){
       showStatus("Processing failed. "+(job.metadata?.error||job.explanation));
       return;
+    }
+    if(job.status==="awaiting_media_access"){
+      showStatus("Voxa cannot access this source automatically. Upload the media file directly to process it. Job: "+jobId);
+      return;
+    }
+    if(!["queued","processing","created"].includes(job.status)){
+      throw new Error("Voxa returned an unrecognized job status: "+job.status);
     }
   }
 }
