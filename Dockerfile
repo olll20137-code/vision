@@ -16,7 +16,7 @@ COPY voxa_vision ./voxa_vision
 
 RUN python -m pip install --no-cache-dir . \
     && python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2" \
-    && python -m pip install --no-cache-dir "transformers>=4.45,<5.0"
+    && python -m pip install --no-cache-dir "transformers>=4.45,<5.0" "Pillow>=10" "einops>=0.7" "timm>=0.9"
 
 COPY docker/entrypoint.sh /usr/local/bin/voxa-entrypoint
 RUN chmod +x /usr/local/bin/voxa-entrypoint
