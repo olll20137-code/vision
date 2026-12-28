@@ -1,0 +1,100 @@
+"""Source URL validation and capability classification.
+
+This module deliberately does not fetch remote pages or media. A URL is not
+sufficient authorization or evidence that a platform exposes media bytes.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from ipaddress import ip_address
+from urllib.parse import urlparse
+
+
+@dataclass(frozen=True)
+class SourceAssessment:
+    platform: str
+    normalized_url: str
+    access_mode: str
+    media_accessible: bool
+    explanation: str
+
+
+_HOSTS: dict[str, tuple[str, str, str]] = {
+    "youtube.com": (
+        "youtube",
+        "platform_api_or_authorized_media",
+        "A YouTube URL was recognized. Public URL access does not itself grant "
+        "audio/video or caption access; an authorized acquisition path is required.",
+    ),
+    "youtu.be": (
+        "youtube",
+        "platform_api_or_authorized_media",
+        "A YouTube short URL was recognized. An authorized media or caption path "
+        "must be verified before analysis.",
+    ),
+    "tiktok.com": (
+        "tiktok",
+        "platform_api_or_user_provided_media",
+        "A TikTok URL was recognized. Access depends on platform permissions and "
+        "whether the media is lawfully available to this service.",
+    ),
+    "instagram.com": (
+        "instagram",
+        "platform_api_or_user_provided_media",
+        "An Instagram URL was recognized. Access depends on authorization and "
+        "platform restrictions; no media has been retrieved.",
+    ),
+    "x.com": (
+        "x",
+        "platform_api_or_user_provided_media",
+        "An X URL was recognized. Media access requires a permitted source.",
+    ),
+    "twitter.com": (
+        "x",
+        "platform_api_or_user_provided_media",
+        "A Twitter/X URL was recognized. Media access requires a permitted source.",
+    ),
+    "twitch.tv": (
+        "twitch",
+        "platform_api_or_authorized_media",
+        "A Twitch URL was recognized. A permitted API or authorized media source "
+        "must be verified before analysis.",
+    ),
+}
+
+
+def _is_public_ip(host: str) -> bool:
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return True  # DNS names are checked by allow-list below.
+    return address.is_global
+
+
+def assess_video_url(raw_url: str) -> SourceAssessment:
+    parsed = urlparse(raw_url.strip())
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("URL must use http or https.")
+    if not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("URL must contain a valid public hostname and no credentials.")
+    host = parsed.hostname.lower().rstrip(".")
+    if not _is_public_ip(host):
+        raise ValueError("Private or non-public IP addresses are not accepted.")
+
+    match = None
+    for domain, details in _HOSTS.items():
+        if host == domain or host.endswith("." + domain):
+            match = details
+            break
+    if match is None:
+        raise ValueError("Unsupported video platform. Supported: YouTube, TikTok, Instagram, X, Twitch.")
+
+    platform, access_mode, explanation = match
+    normalized = parsed._replace(fragment="").geturl()
+    return SourceAssessment(
+        platform=platform,
+        normalized_url=normalized,
+        access_mode=access_mode,
+        media_accessible=False,
+        explanation=explanation,
+    )
