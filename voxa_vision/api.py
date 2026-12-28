@@ -92,7 +92,7 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         "platform": source.platform,
         "source_url": source.normalized_url,
         "access_mode": source.access_mode,
-        "media_accessible": can_acquire,
+        "media_accessible": False,
         "explanation": (
             "Wikimedia Commons file page accepted for authorized public-media acquisition."
             if can_acquire else source.explanation
