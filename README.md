@@ -4,7 +4,8 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 
 ## Current capabilities
 
-- Accept a supported video URL and create a source-assessment job. URL recognition does not imply media access.
+- Accept a Wikimedia Commons File: page and queue an attempted public-media retrieval through the official Commons API. The job is not marked accessible until acquisition is actually completed.
+- Accept supported YouTube, TikTok, Instagram, X, and Twitch URLs for source assessment only; URL recognition does not imply media access.
 - Accept user-provided media files through the upload API.
 - Persist job state and processing results in SQLite.
 - Queue uploaded media for a separate worker process.
@@ -36,7 +37,7 @@ The worker polls the SQLite queue and processes uploaded media. Use `voxa-worker
 ## API
 
 - `GET /health`
-- `POST /v1/jobs` with JSON: `{"url":"https://www.youtube.com/watch?v=..."}` creates a source-assessment job.
+- `POST /v1/jobs` with JSON: `{"url":"https://commons.wikimedia.org/wiki/File:Example.webm"}` queues a Wikimedia Commons acquisition attempt. Other supported platform URLs create source-assessment jobs only.
 - `POST /v1/uploads` accepts multipart fields `file` and `language` (`en`, `ru`, or `th`). It stores the file and adds a job to the queue.
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including the analysis result when completed.
 
@@ -58,4 +59,4 @@ The current worker runs local media probing, extracts audio and timestamped fram
 
 Extracted frames are not visual findings. Visual understanding, speaker diarization, audio/video synchronization, remote media acquisition, and ChatGPT-facing result delivery are not implemented yet. Future event-level findings must include timestamps, modality, supporting evidence, and confidence. If only a transcript is available, Voxa must not describe visual behavior as observed.
 
-Platform access must use permitted APIs, user-provided files, or other authorized methods.
+Wikimedia Commons acquisition uses the official MediaWiki API to resolve the public file URL and accepts downloads only from upload.wikimedia.org over HTTPS. Downloads are bounded by VOXA_MAX_UPLOAD_BYTES. Other platform URLs remain assessment-only until a permitted acquisition adapter is implemented.
