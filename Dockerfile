@@ -15,7 +15,8 @@ COPY pyproject.toml README.md ./
 COPY voxa_vision ./voxa_vision
 
 RUN python -m pip install --no-cache-dir . \
-    && python -m pip install --no-cache-dir "transformers>=4.40,<6.0" "torch>=2.2"
+    && python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2" \
+    && python -m pip install --no-cache-dir "transformers>=4.40,<6.0"
 
 COPY docker/entrypoint.sh /usr/local/bin/voxa-entrypoint
 RUN chmod +x /usr/local/bin/voxa-entrypoint
