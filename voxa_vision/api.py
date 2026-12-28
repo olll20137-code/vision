@@ -48,7 +48,7 @@ def _sanitize_result(value):
         for key, item in value.items():
             if key in {"media_path", "result_dir"}:
                 continue
-            if key == "path" and isinstance(item, str):
+            if key in {"path", "image_path"} and isinstance(item, str):
                 sanitized[key] = Path(item).name
             else:
                 sanitized[key] = _sanitize_result(item)
