@@ -60,6 +60,10 @@ Open `http://localhost:8000/` on the host, or use `http://<computer-LAN-address>
 
 Do not expose port 8000 directly to the public internet. For remote access, put Voxa behind HTTPS and a properly configured access gateway; the API key is an additional application check, not a replacement for transport security. Free notebook sessions and temporary tunnels can be useful for experiments but are not reliable always-on hosting.
 
+## Inspecting a moment by timestamp
+
+For a completed job, `GET /v1/jobs/{job_id}/context?at_seconds=12.5&radius_seconds=5` returns timeline records overlapping the requested time window, plus frame indices that can be opened through the existing authenticated frame endpoint. The radius defaults to five seconds and is limited to 0–60 seconds. This is timestamp-based retrieval only: temporal proximity does not establish semantic relevance, speaker identity, causation, or continuous visual activity. The browser interface includes an “Inspect a moment” panel for this endpoint.
+
 ## API
 
 - `GET /health`
