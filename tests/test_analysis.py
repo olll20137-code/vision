@@ -2,7 +2,7 @@ from pathlib import Path
 
 from voxa_vision import analysis
 from voxa_vision.media_extract import ExtractedFrame, ExtractionResult
-from voxa_vision.subtitles import SubtitleTrack
+from voxa_vision.subtitles import SubtitleSegment, SubtitleTrack
 
 
 def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
@@ -12,6 +12,7 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     subtitle = SubtitleTrack(
         stream_index=2, codec_name="subrip", language="en", title="English",
         status="extracted", path=str(tmp_path / "captions.srt"), format="srt",
+        segments=(SubtitleSegment(1, 0.0, 0.8, "Hello."),),
     )
     calls = {}
 
@@ -45,6 +46,7 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     assert result["transcript"]["text"] == "Hello."
     assert result["subtitle_tracks"][0]["language"] == "en"
     assert result["subtitle_tracks"][0]["status"] == "extracted"
+    assert result["subtitle_comparisons"][0]["comparisons"][0]["status"] == "text_match"
     assert "Do not merge or overwrite" in result["subtitle_evidence_policy"]
     assert result["visual_analysis_status"] == "not_started"
 
@@ -63,5 +65,6 @@ def test_analyze_local_media_without_audio_returns_no_transcript(tmp_path, monke
     )
     assert result["transcript"] is None
     assert result["subtitle_tracks"] == []
+    assert result["subtitle_comparisons"] == []
     assert result["frames"] == []
     assert result["visual_analysis_status"] == "not_started"
