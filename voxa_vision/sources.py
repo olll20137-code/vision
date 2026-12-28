@@ -96,6 +96,11 @@ def assess_video_url(raw_url: str) -> SourceAssessment:
         raise ValueError("Unsupported video platform. Supported: Wikimedia Commons, YouTube, TikTok, Instagram, X, Twitch.")
 
     platform, access_mode, explanation = match
+    if platform == "wikimedia_commons":
+        if host != "commons.wikimedia.org" or parsed.scheme != "https":
+            raise ValueError("Wikimedia Commons acquisition requires its official HTTPS host.")
+        if not parsed.path.startswith("/wiki/File:"):
+            raise ValueError("Wikimedia Commons URL must point to a File: page.")
     normalized = parsed._replace(fragment="").geturl()
     return SourceAssessment(
         platform=platform,
