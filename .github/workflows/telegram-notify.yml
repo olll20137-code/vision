@@ -2,6 +2,7 @@ name: Telegram GitHub results
 
 on:
   workflow_run:
+    workflows: ["Core checks", "Real media smoke test"]
     types: [completed]
 
 permissions:
