@@ -87,6 +87,23 @@ def test_read_job_context_returns_timestamp_bounded_evidence(monkeypatch):
     assert "timestamp overlap only" in payload["interpretation_limit"]
 
 
+def test_read_job_context_rejects_timestamp_after_media_duration(monkeypatch):
+    from voxa_vision import api
+
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id, "status": "completed",
+        "metadata": {"result": {
+            "duration_seconds": 12.5,
+            "evidence_timeline": [],
+        }},
+    })
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/context?at_seconds=12.51")
+
+    assert response.status_code == 422
+    assert "exceeds media duration" in response.json()["detail"]
+
+
 def test_read_job_context_validates_radius_and_requires_completed_job(monkeypatch):
     from voxa_vision import api
 
