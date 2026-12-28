@@ -83,6 +83,9 @@ jobs:
               raise RuntimeError(f"Acoustic analysis did not complete: {acoustics}")
           if acoustics.get("sample_rate") != 16000:
               raise RuntimeError(f"Unexpected extracted-audio sample rate: {acoustics}")
+          prosody = result.get("prosody_features", {})
+          if prosody.get("status") != "completed":
+              raise RuntimeError(f"Prosody analysis did not complete: {prosody}")
           if result.get("visual_analysis_status") != "not_started":
               raise RuntimeError("Visual-analysis status violates the evidence policy")
 
@@ -99,6 +102,8 @@ jobs:
           print(f"Acoustic duration: {acoustics['duration_seconds']} seconds")
           print(f"Low-energy duration: {acoustics['silence_duration_seconds']} seconds")
           print(f"Detected pauses: {len(acoustics['pauses'])}")
+          print(f"F0 median: {prosody.get('f0_median_hz')} Hz")
+          print(f"Pitch points: {len(prosody.get('pitch_track', []))}")
           print(f"Diarization status: {result.get('diarization', {}).get('status')}")
           print(f"Visual analysis: {result['visual_analysis_status']}")
           print("Transcript preview:")
