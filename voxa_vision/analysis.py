@@ -6,6 +6,7 @@ from typing import Any
 
 from .asr import Language, transcribe_audio
 from .media_extract import extract_media
+from .subtitle_compare import compare_subtitle_segments
 
 
 def analyze_local_media(
@@ -37,11 +38,27 @@ def analyze_local_media(
         )
 
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
+    subtitle_comparisons = []
+    asr_segments = transcript.to_dict()["segments"] if transcript else []
+    for track in extracted.subtitles:
+        if track.status != "extracted":
+            continue
+        subtitle_comparisons.append({
+            "stream_index": track.stream_index,
+            "language": track.language,
+            "comparisons": [item.to_dict() for item in compare_subtitle_segments(
+                [segment.to_dict() for segment in track.segments],
+                asr_segments,
+                subtitle_language=track.language,
+                asr_language=language,
+            )],
+        })
     return {
         "status": "completed",
         "language": language,
         "transcript": transcript.to_dict() if transcript else None,
         "subtitle_tracks": subtitle_tracks,
+        "subtitle_comparisons": subtitle_comparisons,
         "subtitle_evidence_policy": (
             "Embedded subtitle tracks are source text, not ASR output. "
             "Do not merge or overwrite either source; compare them separately."
