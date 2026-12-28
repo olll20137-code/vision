@@ -33,10 +33,17 @@ async def lifespan(_: FastAPI):
     yield
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    initialize_database()
+    yield
+
+
 app = FastAPI(
     title="Voxa Vision API",
     version=__version__,
     description="Evidence-first video analysis API with a SQLite-backed media queue.",
+    lifespan=lifespan,
 )
 
 
