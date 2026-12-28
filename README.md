@@ -73,7 +73,7 @@ Do not expose port 8000 directly to the public internet. For remote access, put 
 
 POST /v1/sessions` creates a multi-video research session; `POST /v1/sessions/{session_id}/jobs/{job_id}/evidence returns evidence for one completed clip, provided it is attached to the session. The browser UI exposes a per-clip evidence view, so a user can inspect one video without opening the entire session package.
 
-/v1/sessions/{session_id}/jobs/{job_id}` attaches or re-attaches an existing job; `DELETE /v1/sessions/{session_id}/jobs/{job_id}` removes only its link from the session and preserves the original job and media; `GET /v1/sessions/{session_id}/evidence` returns completed clip evidence and separately lists pending jobs. `GET /v1/sessions/{session_id}/evidence/download` downloads the same session handoff as a UTF-8 JSON attachment.
+/v1/sessions/{session_id}/jobs/{job_id}` attaches or re-attaches an existing job; `DELETE /v1/sessions/{session_id}/jobs/{job_id}` removes only its link from the session and preserves the original job and media; `GET /v1/sessions/{session_id}/evidence` returns completed clip evidence and separately lists pending jobs. `GET /v1/sessions/{session_id}/comparison` builds a cross-clip transcript index and reports exact normalized phrases repeated in multiple clips, while preserving each clip's independent timestamp namespace and language. `GET /v1/sessions/{session_id}/evidence/download` downloads the same session handoff as a UTF-8 JSON attachment.
 
 The default upload limit is 500 MiB. Configure it with `VOXA_MAX_UPLOAD_BYTES`; upload and result directories can be changed with `VOXA_UPLOAD_DIR` and `VOXA_RESULT_DIR`.
 
