@@ -124,3 +124,15 @@ def test_scene_caption_candidates_require_different_clips_and_sufficient_overlap
         _clip("scene-b", [_frame(3.0, [], "Ocean waves on a quiet beach")]),
     ])
     assert result["scene_caption_candidates"] == []
+
+
+def test_scene_caption_frame_limit_is_reported():
+    frames = [
+        _frame(float(index), [], "A person standing near a large window in a bright room")
+        for index in range(3)
+    ]
+    result = build_visual_observation_candidates([
+        _clip("caption-a", frames),
+    ], max_caption_frames=2)
+    assert result["scene_caption_observations_truncated"] is True
+    assert result["scene_caption_candidate_count"] == 0
