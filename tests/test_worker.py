@@ -44,4 +44,12 @@ def test_worker_processes_commons_job_end_to_end_with_mocked_media(tmp_path, mon
         assert payload["metadata"]["result"]["transcript"]["text"] == "Hello from Voxa"
         assert payload["metadata"]["result"]["frames"]
 
+        handoff = client.get(f"/v1/jobs/{job_id}/evidence")
+        assert handoff.status_code == 200, handoff.text
+        evidence = handoff.json()
+        assert evidence["package_type"] == "voxa_vision_evidence_handoff"
+        assert evidence["evidence"]["transcript"]["text"] == "Hello from Voxa"
+        assert evidence["evidence"]["visual_analysis_status"] == "not_started"
+        assert any("not visually inspected" in item for item in evidence["limitations"])
+
     assert not list((tmp_path / "uploads").glob("*"))
