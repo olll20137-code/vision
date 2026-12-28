@@ -77,6 +77,50 @@ def _build_scene_caption_candidates(frames: list[dict[str, Any]], *, min_jaccard
     candidates.sort(key=lambda item: -item["similarity"])
     return candidates
 
+def _attach_temporal_context(
+    observations: list[dict[str, Any]],
+    timeline: list[dict[str, Any]],
+    *,
+    radius_seconds: float = 3.0,
+    max_items: int = 12,
+) -> None:
+    """Attach nearby audio/text records without asserting semantic relevance."""
+    for observation in observations:
+        try:
+            frame_time = float(observation["timestamp_seconds"])
+        except (KeyError, TypeError, ValueError):
+            observation["temporal_context"] = []
+            observation["temporal_context_truncated"] = False
+            continue
+        nearby = []
+        for item in timeline:
+            if not isinstance(item, dict) or item.get("modality") not in {"audio", "text"}:
+                continue
+            try:
+                start = float(item["timestamp_seconds"])
+                end = float(item.get("end_seconds", start))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(start) or not math.isfinite(end) or end < start:
+                continue
+            if end < frame_time - radius_seconds or start > frame_time + radius_seconds:
+                continue
+            distance = 0.0 if start <= frame_time <= end else min(abs(frame_time - start), abs(frame_time - end))
+            nearby.append((distance, {
+                "timeline_index": item.get("timeline_index"),
+                "evidence_type": item.get("evidence_type"),
+                "modality": item.get("modality"),
+                "timestamp_seconds": start,
+                "end_seconds": end,
+                "timestamp_delta_seconds": round(start - frame_time, 4),
+                "content": item.get("content"),
+                "source": item.get("source"),
+            }))
+        nearby.sort(key=lambda pair: (pair[0], pair[1]["timestamp_seconds"]))
+        observation["temporal_context"] = [item for _, item in nearby[:max_items]]
+        observation["temporal_context_truncated"] = len(nearby) > max_items
+
+
 def build_visual_observation_candidates(
     clips: list[dict[str, Any]],
     *,
@@ -94,11 +138,14 @@ def build_visual_observation_candidates(
     total_observations = 0
     truncated = False
     caption_frames_truncated = False
+    timelines_by_job: dict[Any, list[dict[str, Any]]] = {}
 
     for clip in clips:
         job_id = clip.get("job_id")
         evidence = clip.get("evidence") or {}
         visual = evidence.get("visual_analysis")
+        timeline = evidence.get("evidence_timeline") or []
+        timelines_by_job[job_id] = timeline if isinstance(timeline, list) else []
         status = evidence.get("visual_analysis_status")
         if isinstance(visual, dict):
             status = visual.get("status", status or "unknown")
@@ -188,6 +235,12 @@ def build_visual_observation_candidates(
     candidates = candidates[:max_candidates]
 
     caption_candidates = _build_scene_caption_candidates(caption_frames)
+    for candidate in candidates:
+        for observation in candidate["observations"]:
+            _attach_temporal_context(observation, timelines_by_job.get(observation.get("job_id"), []))
+    for candidate in caption_candidates:
+        for observation in candidate["observations"]:
+            _attach_temporal_context(observation, timelines_by_job.get(observation.get("job_id"), []))
     return {
         "visual_observation_candidates": candidates,
         "scene_caption_candidates": caption_candidates,
@@ -201,6 +254,8 @@ def build_visual_observation_candidates(
         "comparison_policy": (
             "Only successfully analyzed sampled frames and their detected objects are "
             "indexed. Matching labels are category-level retrieval hints, not cross-clip "
-            "object tracking, person recognition, or proof of a shared scene."
+            "object tracking, person recognition, or proof of a shared scene. Nearby "
+            "audio/text records are timestamp context only and do not establish what "
+            "a speaker refers to or whether an observed person is speaking."
         ),
     }
