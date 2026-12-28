@@ -23,6 +23,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
         "Pitch, RMS, pauses, and speech-rate measurements are acoustic features, not reliable emotion or intent labels.",
         "Subtitle/ASR text differences do not by themselves establish which source is correct.",
         "Evidence context windows group timeline items by timestamp proximity only; they do not establish semantic relationships.",
+        "Scene evidence summaries are structured collections of source observations, not semantic scene descriptions or action recognition.",
     ]
     visual_status = analysis.get("visual_analysis_status", "not_started")
     if visual_status != "completed":
@@ -57,6 +58,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
             "evidence_timeline": analysis.get("evidence_timeline", []),
             "cross_modal_temporal_links": analysis.get("cross_modal_temporal_links", []),
             "evidence_context_windows": analysis.get("evidence_context_windows", []),
+            "scene_evidence_summaries": analysis.get("scene_evidence_summaries", []),
         },
         "limitations": limitations,
         "chatgpt_instructions": (
@@ -65,7 +67,9 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
             "specific observations. Separate direct observations from interpretations. "
             "Do not infer identity, emotion, intent, causation, or continuous motion "
             "unless the supplied evidence genuinely supports it. Treat context windows "
-            "as timestamp-based grouping, not proof of interaction or meaning. Explicitly state "
+            "as timestamp-based grouping, not proof of interaction or meaning. Treat scene "
+            "evidence summaries as structured source collections, not semantic descriptions "
+            "or action recognition. Explicitly state "
             "missing evidence and uncertainty; never invent observations from frame paths."
         ),
     }
