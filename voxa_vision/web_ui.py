@@ -33,6 +33,19 @@ small{opacity:.75}
 <input id="api-key" type="password" autocomplete="off" placeholder="Optional API key">
 <button id="submit" type="submit">Upload and analyze</button>
 </form>
+<section id="research-session">
+<h2>Research session</h2>
+<p>Create a session to group several videos while keeping each video's evidence separate.</p>
+<label for="session-title">Session title</label>
+<input id="session-title" type="text" maxlength="200" value="Voxa research session">
+<button id="create-session" type="button">Create research session</button>
+<p id="session-state" role="status" aria-live="polite">No active session.</p>
+<label for="attach-job-id">Attach an existing job ID</label>
+<input id="attach-job-id" type="text" placeholder="Paste a Voxa job ID">
+<button id="attach-job" type="button">Add job to session</button>
+<button id="refresh-session" type="button" disabled>Refresh session evidence</button>
+<pre id="session-evidence" aria-live="polite"></pre>
+</section>
 <div id="status" role="status" aria-live="polite">Ready. The server must be running with a Voxa worker.</div>
 <div id="download"></div>
 </main>
@@ -42,7 +55,25 @@ const statusBox=document.getElementById("status");
 const downloadBox=document.getElementById("download");
 const submitButton=document.getElementById("submit");
 const keyInput=document.getElementById("api-key");
+const sessionTitle=document.getElementById("session-title");
+const sessionState=document.getElementById("session-state");
+const sessionEvidence=document.getElementById("session-evidence");
+const createSessionButton=document.getElementById("create-session");
+const attachJobButton=document.getElementById("attach-job");
+const refreshSessionButton=document.getElementById("refresh-session");
+let activeSessionId=null;
 function headers(){const key=keyInput.value.trim();return key?{"X-API-Key":key}:{};}
+async function requestJson(url,options={}){
+  const response=await fetch(url,{...options,headers:{...headers(),...(options.headers||{})}});
+  if(!response.ok)throw new Error("Request failed ("+response.status+"): "+await response.text());
+  return response.json();
+}
+async function refreshSession(){
+  if(!activeSessionId)return;
+  const data=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/evidence");
+  sessionEvidence.textContent=JSON.stringify(data,null,2);
+  sessionState.textContent="Session: "+data.session.title+" | "+data.clip_count+" completed clip(s) | "+data.pending_jobs.length+" pending job(s).";
+}
 function showStatus(message){statusBox.textContent=message;}
 async function poll(jobId){
   let consecutiveErrors=0;
@@ -109,10 +140,44 @@ form.addEventListener("submit",async event=>{
     const response=await fetch("/v1/uploads",{method:"POST",headers:headers(),body:data});
     if(!response.ok)throw new Error("Upload failed ("+response.status+"): "+await response.text());
     const job=await response.json();
+    if(activeSessionId){
+      await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/jobs/"+encodeURIComponent(job.job_id),{method:"POST"});
+      sessionState.textContent="Uploaded job "+job.job_id+" added to the active session.";
+      await refreshSession();
+    }
     showStatus("Upload received. Job: "+job.job_id+"\nWaiting for worker…");
     await poll(job.job_id);
+    if(activeSessionId)await refreshSession();
   }catch(error){showStatus(error.message);}
   finally{submitButton.disabled=false;}
+});
+createSessionButton.addEventListener("click",async()=>{
+  createSessionButton.disabled=true;
+  try{
+    const data=await requestJson("/v1/sessions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:sessionTitle.value})});
+    activeSessionId=data.session_id;
+    sessionState.textContent="Active session: "+data.title+" ("+activeSessionId+")";
+    refreshSessionButton.disabled=false;
+    sessionEvidence.textContent="";
+  }catch(error){sessionState.textContent=error.message;}
+  finally{createSessionButton.disabled=false;}
+});
+attachJobButton.addEventListener("click",async()=>{
+  if(!activeSessionId){sessionState.textContent="Create a session first.";return;}
+  const jobId=document.getElementById("attach-job-id").value.trim();
+  if(!jobId){sessionState.textContent="Enter an existing job ID.";return;}
+  attachJobButton.disabled=true;
+  try{
+    await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/jobs/"+encodeURIComponent(jobId),{method:"POST"});
+    document.getElementById("attach-job-id").value="";
+    await refreshSession();
+  }catch(error){sessionState.textContent=error.message;}
+  finally{attachJobButton.disabled=false;}
+});
+refreshSessionButton.addEventListener("click",async()=>{
+  refreshSessionButton.disabled=true;
+  try{await refreshSession();}catch(error){sessionState.textContent=error.message;}
+  finally{refreshSessionButton.disabled=false;}
 });
 </script>
 </body>
