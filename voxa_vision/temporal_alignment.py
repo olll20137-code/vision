@@ -14,6 +14,7 @@ _AUDIO_TYPES = {
 }
 _VIDEO_TYPES = {
     "frame_caption", "frame_object_detection", "sampled_frame_change",
+    "candidate_scene_cut",
 }
 
 
