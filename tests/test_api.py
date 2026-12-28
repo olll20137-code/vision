@@ -100,4 +100,27 @@ def test_browser_interface_is_served():
     assert 'id="refresh-session"' in response.text
     assert "/v1/sessions/" in response.text
     assert "activeSessionId" in response.text
+    assert 'id="session-download"' in response.text
+    assert "/evidence/download" in response.text
     assert "textContent=JSON.stringify(data,null,2)" in response.text
+
+
+def test_download_session_evidence_returns_utf8_json(monkeypatch):
+    from voxa_vision import api
+
+    monkeypatch.setattr(api, "read_session_evidence", lambda session_id: {
+        "package_type": "voxa_vision_research_session",
+        "session": {"session_id": session_id, "title": "Исследование"},
+        "clip_count": 1,
+        "pending_jobs": [],
+        "clips": [],
+    })
+    with TestClient(app) as client:
+        response = client.get("/v1/sessions/session-123/evidence/download")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="voxa-session-session-123.json"'
+    )
+    assert response.json()["session"]["title"] == "Исследование"
