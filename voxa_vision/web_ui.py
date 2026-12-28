@@ -42,6 +42,9 @@ small{opacity:.75}
 <label for="saved-sessions">Saved sessions</label>
 <select id="saved-sessions"><option value="">Choose a saved session</option></select>
 <button id="load-session" type="button">Open saved session</button>
+<label for="rename-session-title">Rename active session</label>
+<input id="rename-session-title" type="text" maxlength="200" placeholder="New session title">
+<button id="rename-session" type="button" disabled>Rename session</button>
 <button id="refresh-sessions" type="button">Refresh saved sessions</button>
 <p id="session-state" role="status" aria-live="polite">No active session.</p>
 <label for="attach-job-id">Attach an existing job ID</label>
@@ -66,6 +69,8 @@ const sessionTitle=document.getElementById("session-title");
 const savedSessions=document.getElementById("saved-sessions");
 const loadSessionButton=document.getElementById("load-session");
 const refreshSessionsButton=document.getElementById("refresh-sessions");
+const renameSessionButton=document.getElementById("rename-session");
+const renameSessionTitle=document.getElementById("rename-session-title");
 const sessionState=document.getElementById("session-state");
 const sessionEvidence=document.getElementById("session-evidence");
 const sessionDownload=document.getElementById("session-download");
@@ -238,6 +243,8 @@ createSessionButton.addEventListener("click",async()=>{
   try{
     const data=await requestJson("/v1/sessions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:sessionTitle.value})});
     activeSessionId=data.session_id;
+    renameSessionTitle.value=data.title;
+    renameSessionButton.disabled=false;
     sessionState.textContent="Active session: "+data.title+" ("+activeSessionId+")";
     refreshSessionButton.disabled=false;
     sessionEvidence.textContent="";
@@ -249,6 +256,8 @@ loadSessionButton.addEventListener("click",async()=>{
   const sessionId=savedSessions.value;
   if(!sessionId){sessionState.textContent="Choose a saved session first.";return;}
   activeSessionId=sessionId;
+  renameSessionTitle.value=savedSessions.options[savedSessions.selectedIndex].text.split(" — ")[0];
+  renameSessionButton.disabled=false;
   refreshSessionButton.disabled=false;
   try{await refreshSession();}
   catch(error){sessionState.textContent=error.message;}
@@ -258,6 +267,19 @@ refreshSessionsButton.addEventListener("click",async()=>{
   try{await loadSavedSessions();}
   catch(error){sessionState.textContent=error.message;}
   finally{refreshSessionsButton.disabled=false;}
+});
+renameSessionButton.addEventListener("click",async()=>{
+  if(!activeSessionId){sessionState.textContent="Open a session first.";return;}
+  renameSessionButton.disabled=true;
+  try{
+    const data=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId),{
+      method:"PATCH",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({title:renameSessionTitle.value})
+    });
+    sessionState.textContent="Session renamed: "+data.title;
+    await loadSavedSessions();
+  }catch(error){sessionState.textContent=error.message;}
+  finally{renameSessionButton.disabled=false;}
 });
 attachJobButton.addEventListener("click",async()=>{
   if(!activeSessionId){sessionState.textContent="Create a session first.";return;}
