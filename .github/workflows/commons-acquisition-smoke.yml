@@ -1,0 +1,81 @@
+name: Wikimedia Commons acquisition smoke test
+
+on:
+  push:
+    branches:
+      - "feat/multilingual-asr-core"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  commons-acquisition-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VOXA_ASR_MODEL: openai/whisper-tiny
+      VOXA_VISION_DB_PATH: ${{ runner.temp }}/voxa-commons/jobs.sqlite3
+      VOXA_UPLOAD_DIR: ${{ runner.temp }}/voxa-commons/uploads
+      VOXA_RESULT_DIR: ${{ runner.temp }}/voxa-commons/results
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Voxa with ASR and test dependencies
+        run: python -m pip install -e ".[asr,dev]"
+
+      - name: Submit Commons file URL and process through the real worker
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from voxa_vision.api import app
+          from voxa_vision.worker import run_worker_once
+
+          # Same public-domain interview as the local-media smoke test;
+          # this path must resolve and download it through the Commons API.
+          commons_url = (
+              "https://commons.wikimedia.org/wiki/"
+              "File:HelenHillInterview.theora.ogv"
+          )
+
+          with TestClient(app) as client:
+              submitted = client.post("/v1/jobs", json={"url": commons_url})
+              assert submitted.status_code == 202, submitted.text
+              job = submitted.json()
+              assert job["status"] == "queued", job
+              assert job["platform"] == "wikimedia_commons", job
+              assert job["media_accessible"] is False, job
+
+              assert run_worker_once() is True, "Worker did not claim the queued Commons job"
+              completed = client.get(f"/v1/jobs/{job['job_id']}")
+              assert completed.status_code == 200, completed.text
+              result_job = completed.json()
+              assert result_job["status"] == "completed", result_job
+              result = result_job["metadata"].get("result", {})
+              transcript = result.get("transcript", {})
+              assert transcript.get("text", "").strip(), result
+              assert transcript.get("segments"), result
+              assert result.get("frames"), result
+              assert result.get("visual_analysis_status") == "not_started", result
+
+              print("COMMONS ACQUISITION END-TO-END SMOKE TEST PASSED")
+              print(f"Job: {job['job_id']}")
+              print(f"Transcript characters: {len(transcript['text'])}")
+              print(f"Timestamped segments: {len(transcript['segments'])}")
+              print(f"Extracted frames: {len(result['frames'])}")
+              print(f"Visual analysis: {result['visual_analysis_status']}")
+              print("Transcript preview:")
+              print(transcript["text"][:1200])
+          PY
