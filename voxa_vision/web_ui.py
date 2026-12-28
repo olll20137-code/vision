@@ -86,10 +86,12 @@ const inspectMomentButton=document.getElementById("inspect-moment");
 const momentResult=document.getElementById("moment-result");
 inspectMomentButton.addEventListener("click",async()=>{
   const jobId=momentJobInput.value.trim();
-  const at=Number(momentTimeInput.value);
-  const radius=Number(momentRadiusInput.value);
+  const atText=momentTimeInput.value.trim();
+  const radiusText=momentRadiusInput.value.trim();
+  const at=Number(atText);
+  const radius=Number(radiusText);
   if(!jobId){momentResult.textContent="Enter a completed job ID.";return;}
-  if(!Number.isFinite(at)||at<0||!Number.isFinite(radius)||radius<0||radius>60){
+  if(!atText||!radiusText||!Number.isFinite(at)||at<0||!Number.isFinite(radius)||radius<0||radius>60){
     momentResult.textContent="Timestamp must be non-negative and radius must be between 0 and 60 seconds.";return;
   }
   inspectMomentButton.disabled=true;
