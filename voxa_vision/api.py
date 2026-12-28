@@ -15,7 +15,7 @@ from . import __version__
 from .models import CreateJobRequest, JobResponse
 from .evidence_package import build_evidence_package
 from .sources import assess_video_url
-from .storage import get_job, initialize_database, insert_job, utc_now
+from .storage import (attach_job_to_session, create_research_session, get_job, get_research_session, initialize_database, insert_job, utc_now)
 from .web_ui import INDEX_HTML
 
 
@@ -226,3 +226,76 @@ async def download_job_evidence(job_id: str) -> Response:
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.post(
+    "/v1/sessions",
+    dependencies=[Depends(verify_api_key)],
+)
+async def create_session(payload: dict) -> dict:
+    """Create a research session for grouping multiple independent media jobs."""
+    title = payload.get("title", "Voxa research session")
+    if not isinstance(title, str) or not title.strip() or len(title) > 200:
+        raise HTTPException(status_code=422, detail="title must be 1–200 characters")
+    session_id = str(uuid4())
+    created_at = utc_now().isoformat()
+    create_research_session(session_id, title.strip(), created_at)
+    return {"session_id": session_id, "title": title.strip(), "created_at": created_at}
+
+
+@app.post(
+    "/v1/sessions/{session_id}/jobs/{job_id}",
+    dependencies=[Depends(verify_api_key)],
+)
+async def attach_session_job(session_id: str, job_id: str) -> dict:
+    if not attach_job_to_session(session_id, job_id, utc_now().isoformat()):
+        raise HTTPException(status_code=404, detail="Session or job not found")
+    return {"session_id": session_id, "job_id": job_id, "status": "attached"}
+
+
+@app.get(
+    "/v1/sessions/{session_id}/evidence",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_session_evidence(session_id: str) -> dict:
+    """Return completed per-video evidence grouped into one research session."""
+    session = get_research_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    clips = []
+    pending = []
+    for job in session["jobs"]:
+        if job["status"] != "completed":
+            pending.append({"job_id": job["job_id"], "status": job["status"]})
+            continue
+        try:
+            package = build_evidence_package(job)
+        except ValueError:
+            pending.append({"job_id": job["job_id"], "status": "missing_analysis"})
+            continue
+        clips.append({
+            "job_id": job["job_id"],
+            "platform": job["platform"],
+            "source_url": job["source_url"],
+            "language": package["job"].get("language"),
+            "evidence": package["evidence"],
+            "limitations": package["limitations"],
+        })
+    return {
+        "package_type": "voxa_vision_research_session",
+        "schema_version": "1.0",
+        "session": {
+            "session_id": session["session_id"],
+            "title": session["title"],
+            "created_at": session["created_at"],
+        },
+        "clip_count": len(clips),
+        "pending_jobs": pending,
+        "clips": clips,
+        "cross_video_identity_policy": (
+            "Each clip is an independent recording. Object track IDs and diarization "
+            "speaker IDs are local to their source video and must never be treated as "
+            "matching identities across clips. Similar labels, names, or transcript "
+            "phrases are not proof that two observations refer to the same entity."
+        ),
+    }
