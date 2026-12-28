@@ -94,7 +94,7 @@ def analyze_frames(
     """Caption and detect objects in extracted frames with a local model.
 
     The model is never downloaded implicitly: configure VOXA_VISION_MODEL or
-    pass model_id explicitly. The default is Microsoft's fine-tuned base model.
+    pass model_id explicitly. The recommended checkpoint is Microsoft's fine-tuned base model.
     """
     selected_model = model_id or os.getenv("VOXA_VISION_MODEL")
     if not selected_model:
