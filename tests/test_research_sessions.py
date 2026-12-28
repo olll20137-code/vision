@@ -154,3 +154,30 @@ def test_detach_session_job_api(tmp_path, monkeypatch):
     assert missing.status_code == 404
     from voxa_vision.storage import get_job
     assert get_job("clip-api")["status"] == "queued"
+
+ 
+def test_session_clip_evidence_is_scoped_to_attached_completed_job(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "clip-evidence.sqlite3"))
+    initialize_database()
+    result = {
+        "status": "completed",
+        "language": "en",
+        "transcript": {"text": "Hello there.", "segments": []},
+        "visual_analysis_status": "not_started",
+    }
+    insert_job(_job("clip-visible", "completed", result))
+    insert_job(_job("clip-unattached", "completed", result))
+    from voxa_vision.storage import create_research_session, attach_job_to_session
+    create_research_session("session-evidence", "Evidence", "2026-12-29T00:00:00+00:00")
+    assert attach_job_to_session("session-evidence", "clip-visible", "2026-12-29T00:00:01+00:00")
+
+    with TestClient(api.app) as client:
+        response = client.get("/v1/sessions/session-evidence/jobs/clip-visible/evidence")
+        unattached = client.get("/v1/sessions/session-evidence/jobs/clip-unattached/evidence")
+        missing_session = client.get("/v1/sessions/missing/jobs/clip-visible/evidence")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["clip"]["job_id"] == "clip-visible"
+    assert response.json()["clip"]["evidence"]["transcript"]["text"] == "Hello there."
+    assert unattached.status_code == 404
+    assert missing_session.status_code == 404
