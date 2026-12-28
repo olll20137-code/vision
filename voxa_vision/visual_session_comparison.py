@@ -14,7 +14,7 @@ from typing import Any
 def _normalized_label(value: Any) -> str:
     if not isinstance(value, str):
         return ""
-    return " ".join(re.findall(r"[^\\W_]+", value.casefold(), flags=re.UNICODE))
+    return " ".join(re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE))
 
 
 def _valid_bbox(value: Any) -> list[float] | None:
