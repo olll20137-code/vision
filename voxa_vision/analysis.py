@@ -16,6 +16,7 @@ from .evidence_timeline import build_evidence_timeline
 from .visual_changes import build_visual_change_events
 from .visual_sequences import build_visual_object_sequences
 from .temporal_alignment import build_cross_modal_temporal_links
+from .scene_detection import detect_scene_changes
 
 
 def analyze_local_media(
@@ -85,6 +86,7 @@ def analyze_local_media(
 
     visual_analysis = analyze_frames(extracted.frames)
     visual_analysis_data = visual_analysis.to_dict()
+    scene_detection = detect_scene_changes(media_path)
 
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     subtitle_comparisons = []
@@ -123,6 +125,7 @@ def analyze_local_media(
         "visual_analysis": visual_analysis_data,
         "visual_change_events": build_visual_change_events(visual_analysis_data),
         "visual_analysis_status": visual_analysis_data["status"],
+        "scene_detection": scene_detection,
         "evidence_policy": (
             "Frame captions and object detections describe sampled frames only. "
             "They do not establish motion or events between frames. Do not infer "
