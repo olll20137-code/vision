@@ -57,6 +57,7 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     assert calls["extract"][2] == {
         "frame_interval_seconds": 5, "max_frames": 12,
         "extract_audio": True, "extract_subtitles": True,
+        "scene_change_timestamps": [],
     }
     assert calls["asr"] == (str(audio), "en", "test-model")
     assert result["transcript"]["text"] == "Hello."
