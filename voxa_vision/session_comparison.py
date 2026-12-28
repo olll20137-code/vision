@@ -20,7 +20,7 @@ def _normalize_phrase(value: Any) -> str:
 def _word_tokens(value: Any) -> list[str]:
     if not isinstance(value, str):
         return []
-    return re.findall(r"[^\\W_]+", value.casefold(), flags=re.UNICODE)
+    return re.findall(r"[^\W_]+", value.casefold(), flags=re.UNICODE)
 
 
 def _context_overlap_candidates(
