@@ -166,6 +166,9 @@ def test_browser_interface_is_served():
     assert "No nearby audio or subtitle evidence." in response.text
     assert 'id="moment-inspector"' in response.text
     assert 'id="inspect-moment"' in response.text
+    assert "No evidence records overlap this time window." in response.text
+    assert "Source frame " in response.text
+    assert "data.interpretation_limit" in response.text
     assert "/context?at_seconds=" in response.text
     assert "/evidence/download" in response.text
     assert "textContent=JSON.stringify(data,null,2)" in response.text
