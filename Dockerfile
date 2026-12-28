@@ -1,0 +1,24 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VOXA_VISION_DB_PATH=/app/data/voxa_vision.sqlite3 \
+    VOXA_UPLOAD_DIR=/app/data/uploads \
+    VOXA_RESULT_DIR=/app/data/results
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY voxa_vision ./voxa_vision
+
+RUN python -m pip install --no-cache-dir . \
+    && python -m pip install --no-cache-dir "transformers>=4.40,<6.0" "torch>=2.2"
+
+COPY docker/entrypoint.sh /usr/local/bin/voxa-entrypoint
+RUN chmod +x /usr/local/bin/voxa-entrypoint
+
+EXPOSE 8000
+ENTRYPOINT ["voxa-entrypoint"]
