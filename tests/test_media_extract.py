@@ -1,0 +1,75 @@
+import subprocess
+
+import pytest
+
+from voxa_vision.media_extract import (
+    MediaExtractionError,
+    extract_media,
+)
+from voxa_vision.media_probe import MediaInfo, MediaStream
+
+
+def _fake_info(path, **kwargs):
+    return MediaInfo(
+        path=str(path),
+        duration_seconds=21.0,
+        format_name="mov,mp4",
+        size_bytes=100,
+        streams=(
+            MediaStream(0, "video", "h264", width=640, height=360),
+            MediaStream(1, "audio", "aac", sample_rate=48000, channels=2),
+        ),
+    )
+
+
+def test_extract_media_creates_sampled_frames_and_audio(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    output = tmp_path / "out"
+
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("voxa_vision.media_extract.inspect_media_file", _fake_info)
+
+    def fake_run(command, **kwargs):
+        target = command[-1]
+        with open(target, "wb") as stream:
+            stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(source, output, frame_interval_seconds=10)
+
+    assert [frame.timestamp_seconds for frame in result.frames] == [0.0, 10.0, 20.0]
+    assert all((output / Path(frame.path).name).is_file() for frame in result.frames)
+    assert result.audio_path is not None
+    assert (output / "audio_mono_16khz.wav").is_file()
+
+
+def test_extract_media_enforces_frame_limit(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("voxa_vision.media_extract.inspect_media_file", _fake_info)
+
+    def fake_run(command, **kwargs):
+        with open(command[-1], "wb") as stream:
+            stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(source, tmp_path / "out", frame_interval_seconds=1, max_frames=2,
+                           extract_audio=False)
+    assert len(result.frames) == 2
+
+
+def test_extract_media_rejects_invalid_interval(tmp_path):
+    with pytest.raises(MediaExtractionError, match="greater than zero"):
+        extract_media(tmp_path / "source.mp4", tmp_path / "out", frame_interval_seconds=0)
+
+
+def test_extract_media_rejects_missing_ffmpeg(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda _: None)
+    with pytest.raises(MediaExtractionError, match="ffmpeg and ffprobe"):
+        extract_media(source, tmp_path / "out")
