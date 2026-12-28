@@ -17,6 +17,7 @@ from .visual_changes import build_visual_change_events
 from .visual_sequences import build_visual_object_sequences
 from .temporal_alignment import build_cross_modal_temporal_links
 from .scene_detection import detect_scene_changes
+from .evidence_context import build_evidence_context_windows
 
 
 def analyze_local_media(
@@ -142,6 +143,9 @@ def analyze_local_media(
         result["visual_change_events"]
     )
     result["evidence_timeline"] = build_evidence_timeline(result)
+    result["evidence_context_windows"] = build_evidence_context_windows(
+        result["evidence_timeline"], before_seconds=5.0, after_seconds=5.0,
+    )
     result["cross_modal_temporal_links"] = build_cross_modal_temporal_links(
         result["evidence_timeline"], max_gap_seconds=0.0,
     )
