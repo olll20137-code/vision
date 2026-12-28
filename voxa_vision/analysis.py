@@ -145,6 +145,7 @@ def analyze_local_media(
     result["evidence_timeline"] = build_evidence_timeline(result)
     result["evidence_context_windows"] = build_evidence_context_windows(
         result["evidence_timeline"], before_seconds=5.0, after_seconds=5.0,
+        duration_seconds=extracted.duration_seconds,
     )
     result["cross_modal_temporal_links"] = build_cross_modal_temporal_links(
         result["evidence_timeline"], max_gap_seconds=0.0,
