@@ -9,13 +9,14 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
 
 from . import __version__
 from .models import CreateJobRequest, JobResponse
 from .evidence_package import build_evidence_package
 from .sources import assess_video_url
 from .storage import get_job, initialize_database, insert_job, utc_now
+from .web_ui import INDEX_HTML
 
 
 MAX_UPLOAD_BYTES = int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024)))
@@ -68,6 +69,12 @@ def _public_job(job: dict) -> dict:
     public["metadata"].pop("media_path", None)
     public["metadata"].pop("result_dir", None)
     return public
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def browser_interface() -> HTMLResponse:
+    """Serve the dependency-free local browser interface."""
+    return HTMLResponse(INDEX_HTML)
 
 
 @app.get("/health")
