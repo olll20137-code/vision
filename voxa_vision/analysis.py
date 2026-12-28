@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import Any
 
 from .asr import Language, transcribe_audio
+from .diarization import diarize_audio
 from .media_extract import extract_media
 from .subtitle_compare import compare_subtitle_segments
+from .speaker_attribution import attribute_speakers
 
 
 def analyze_local_media(
@@ -37,6 +39,25 @@ def analyze_local_media(
             extracted.audio_path, language=language, model_id=model_id,
         )
 
+    diarization = (
+        diarize_audio(extracted.audio_path, output_dir)
+        if extracted.audio_path else None
+    )
+    diarization_data = diarization.to_dict() if diarization else {
+        "status": "not_started",
+        "backend": "nemo_speech_cpp",
+        "model": None,
+        "turns": [],
+        "error": "No audio stream was available.",
+    }
+    speaker_attributions = (
+        [item.to_dict() for item in attribute_speakers(
+            asr_segments=transcript.to_dict()["segments"] if transcript else [],
+            speaker_turns=diarization_data["turns"],
+        )]
+        if diarization_data["status"] == "completed" else []
+    )
+
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     subtitle_comparisons = []
     asr_segments = transcript.to_dict()["segments"] if transcript else []
@@ -58,6 +79,8 @@ def analyze_local_media(
         "language": language,
         "transcript": transcript.to_dict() if transcript else None,
         "subtitle_tracks": subtitle_tracks,
+        "diarization": diarization_data,
+        "speaker_attributions": speaker_attributions,
         "subtitle_comparisons": subtitle_comparisons,
         "subtitle_evidence_policy": (
             "Embedded subtitle tracks are source text, not ASR output. "
