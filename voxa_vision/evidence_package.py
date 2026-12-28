@@ -55,6 +55,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
             "visual_object_sequences": analysis.get("visual_object_sequences", []),
             "evidence_timeline": analysis.get("evidence_timeline", []),
             "cross_modal_temporal_links": analysis.get("cross_modal_temporal_links", []),
+            "evidence_context_windows": analysis.get("evidence_context_windows", []),
         },
         "limitations": limitations,
         "chatgpt_instructions": (
