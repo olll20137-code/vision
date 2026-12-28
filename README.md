@@ -19,7 +19,7 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 - Measure audio RMS levels, low-energy intervals, pauses, and approximate ASR-text speech rate (with Thai word-rate estimation deliberately withheld); estimate a timestamped fundamental-frequency (F0) contour using local autocorrelation; run optional local speaker diarization through NVIDIA NeMo-Speech.cpp when its CLI is installed.
 - Optionally analyze sampled frames locally with Microsoft's Florence-2 for detailed frame captions and object detections, keeping per-frame timestamps and errors.
 - Compare object detections across consecutive sampled frames, associate same-label boxes conservatively by intersection-over-union (IoU), and record first-seen, appeared, changed-box, and no-longer-detected-in-sample events.
-- Detect candidate scene/shot boundaries with FFmpeg's frame-difference score filter and add timestamped cut candidates to the evidence timeline; these are not semantic event labels.
+- Detect candidate scene/shot boundaries with FFmpeg's frame-difference score filter, add timestamped cut candidates to the evidence timeline, and prioritize extra visual samples immediately before/at/after candidate cuts within the frame budget; these are not semantic event labels.
 - Assemble ASR segments, subtitle cues, speaker turns, frame observations, sampled-frame changes, pauses, and pitch measurements into one timestamp-sorted evidence timeline while retaining each item's modality and source.
 - Link audio and video evidence by timestamp overlap, with optional near-time tolerance; these links describe temporal coincidence only, not semantic relevance or causation.
 
