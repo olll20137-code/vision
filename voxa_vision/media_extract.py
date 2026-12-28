@@ -60,6 +60,7 @@ def extract_media(
     extract_subtitles: bool = True,
     timeout_seconds: int = 300,
     max_size_bytes: int = 2_000_000_000,
+    scene_change_timestamps: list[float] | None = None,
 ) -> ExtractionResult:
     """Extract sampled JPEG frames, optional WAV audio, and embedded subtitles.
 
@@ -96,9 +97,34 @@ def extract_media(
 
     frames: list[ExtractedFrame] = []
     if video_streams:
+        # Prioritize frames around candidate cuts, then fill remaining budget
+        # with the regular interval so the whole clip remains represented.
+        regular = []
         timestamp = 0.0
-        frame_index = 0
-        while timestamp < info.duration_seconds and frame_index < max_frames:
+        while timestamp < info.duration_seconds and len(regular) < max_frames:
+            regular.append(timestamp)
+            timestamp = len(regular) * frame_interval_seconds
+        cut_candidates: list[float] = []
+        for cut in scene_change_timestamps or []:
+            try:
+                cut_value = float(cut)
+            except (TypeError, ValueError):
+                continue
+            if 0.0 <= cut_value < info.duration_seconds:
+                cut_candidates.extend((cut_value - 0.5, cut_value, cut_value + 0.5))
+        cut_candidates = [
+            value for value in cut_candidates
+            if 0.0 <= value < info.duration_seconds
+        ]
+        selected: list[float] = []
+        for value in cut_candidates + regular:
+            rounded = round(value, 3)
+            if not any(abs(rounded - existing) < 0.25 for existing in selected):
+                selected.append(rounded)
+            if len(selected) >= max_frames:
+                break
+        selected.sort()
+        for frame_index, timestamp in enumerate(selected):
             frame_path = destination / f"frame_{frame_index:05d}_{timestamp:010.3f}s.jpg"
             _run([
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
@@ -111,9 +137,7 @@ def extract_media(
                     f"FFmpeg did not produce the expected frame at {timestamp:.3f}s."
                 )
             frames.append(ExtractedFrame(timestamp_seconds=timestamp, path=str(frame_path.resolve())))
-            frame_index += 1
-            timestamp = frame_index * frame_interval_seconds
-
+            
     audio_path: str | None = None
     if extract_audio and audio_streams:
         wav_path = destination / "audio_mono_16khz.wav"
