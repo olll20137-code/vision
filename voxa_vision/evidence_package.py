@@ -22,6 +22,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
         "Speaker labels are recording-local and do not identify real-world people.",
         "Pitch, RMS, pauses, and speech-rate measurements are acoustic features, not reliable emotion or intent labels.",
         "Subtitle/ASR text differences do not by themselves establish which source is correct.",
+        "Evidence context windows group timeline items by timestamp proximity only; they do not establish semantic relationships.",
     ]
     visual_status = analysis.get("visual_analysis_status", "not_started")
     if visual_status != "completed":
@@ -63,7 +64,8 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
             "and visual sources distinct. Attach timestamps and source modalities to "
             "specific observations. Separate direct observations from interpretations. "
             "Do not infer identity, emotion, intent, causation, or continuous motion "
-            "unless the supplied evidence genuinely supports it. Explicitly state "
+            "unless the supplied evidence genuinely supports it. Treat context windows "
+            "as timestamp-based grouping, not proof of interaction or meaning. Explicitly state "
             "missing evidence and uncertainty; never invent observations from frame paths."
         ),
     }
