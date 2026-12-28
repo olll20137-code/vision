@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .asr import Language, transcribe_audio
+from .acoustic_features import analyze_acoustics
 from .diarization import diarize_audio
 from .media_extract import extract_media
 from .subtitle_compare import compare_subtitle_segments
@@ -50,6 +51,17 @@ def analyze_local_media(
         "turns": [],
         "error": "No audio stream was available.",
     }
+    acoustic_features = (
+        analyze_acoustics(
+            extracted.audio_path,
+            transcript_segments=transcript.to_dict()["segments"] if transcript else [],
+            language=language,
+        ).to_dict()
+        if extracted.audio_path else {
+            "status": "not_started",
+            "error": "No audio stream was available.",
+        }
+    )
     speaker_attributions = (
         [item.to_dict() for item in attribute_speakers(
             asr_segments=transcript.to_dict()["segments"] if transcript else [],
@@ -80,6 +92,7 @@ def analyze_local_media(
         "transcript": transcript.to_dict() if transcript else None,
         "subtitle_tracks": subtitle_tracks,
         "diarization": diarization_data,
+        "acoustic_features": acoustic_features,
         "speaker_attributions": speaker_attributions,
         "subtitle_comparisons": subtitle_comparisons,
         "subtitle_evidence_policy": (
