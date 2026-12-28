@@ -22,6 +22,7 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 - Detect candidate scene/shot boundaries with FFmpeg's frame-difference score filter and add timestamped cut candidates to the evidence timeline. Adaptive frame sampling reserves roughly half the frame budget for baseline samples distributed across the clip and uses remaining capacity for selected samples around candidate cuts; the total frame cap is always respected. Cut candidates are not semantic event labels.
 - Assemble ASR segments, subtitle cues, speaker turns, frame observations, sampled-frame changes, pauses, and pitch measurements into one timestamp-sorted evidence timeline while retaining each item's modality and source.
 - Link audio and video evidence by timestamp overlap, with optional near-time tolerance; these links describe temporal coincidence only, not semantic relevance or causation.
+- Build merged, bounded context windows around candidate scene cuts and sampled-frame changes, collecting nearby timeline evidence indices and modality labels without asserting semantic relationships.
 
 ## Run locally
 
@@ -63,7 +64,7 @@ Do not expose port 8000 directly to the public internet. For remote access, put 
 - `POST /v1/jobs` with JSON: `{"url":"https://commons.wikimedia.org/wiki/File:Example.webm"}` queues a Wikimedia Commons acquisition attempt. Other supported platform URLs create source-assessment jobs only.
 - `POST /v1/uploads` accepts multipart fields `file` and `language` (`en`, `ru`, or `th`).
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including analysis results when completed.
-- `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits.
+- `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits, including bounded context windows around visual-change anchors.
 - `GET /v1/jobs/{job_id}/evidence/download` returns the same handoff as a UTF-8 JSON file attachment (`voxa-evidence-<job_id>.json`) for saving or sharing.
 
 The default upload limit is 500 MiB. Configure it with `VOXA_MAX_UPLOAD_BYTES`; upload and result directories can be changed with `VOXA_UPLOAD_DIR` and `VOXA_RESULT_DIR`.
