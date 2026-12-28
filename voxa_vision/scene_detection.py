@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 
-_PTS_RE = re.compile(r"pts_time:([0-9]+(?:\\.[0-9]+)?)")
+_PTS_RE = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?)")
 
 
 def detect_scene_changes(
