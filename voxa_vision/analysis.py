@@ -19,6 +19,7 @@ from .temporal_alignment import build_cross_modal_temporal_links
 from .scene_detection import detect_scene_changes
 from .evidence_context import build_evidence_context_windows
 from .scene_evidence import build_scene_evidence_summaries
+from .recurring_entities import build_recurring_entity_links
 
 
 def analyze_local_media(
@@ -154,5 +155,8 @@ def analyze_local_media(
     )
     result["cross_modal_temporal_links"] = build_cross_modal_temporal_links(
         result["evidence_timeline"], max_gap_seconds=0.0,
+    )
+    result["recurring_entity_links"] = build_recurring_entity_links(
+        result["scene_evidence_summaries"]
     )
     return result
