@@ -2,23 +2,41 @@
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
+from .acquisition import download_commons_media
 from .analysis import analyze_local_media
 from .storage import claim_next_job, initialize_database, recover_interrupted_jobs, update_job
 
 
 def run_worker_once() -> bool:
-    """Process one queued upload. Returns False when the queue is empty."""
+    """Process one queued upload or supported public-media acquisition."""
     job = claim_next_job()
     if job is None:
         return False
 
     metadata = job["metadata"]
-    media_path = Path(metadata["media_path"])
     language = metadata.get("language", "en")
+    media_path: Path | None = Path(metadata["media_path"]) if metadata.get("media_path") else None
     try:
+        if media_path is None and job["platform"] == "wikimedia_commons":
+            upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
+            suffix = Path(urlparse(job["source_url"]).path).suffix.lower()
+            if not suffix or len(suffix) > 12 or not suffix[1:].isalnum():
+                suffix = ".media"
+            media_path = upload_root / f"{job['job_id']}{suffix}"
+            _, downloaded_bytes = download_commons_media(
+                job["source_url"],
+                media_path,
+                max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
+            )
+            metadata["upload_bytes"] = downloaded_bytes
+        if media_path is None:
+            raise RuntimeError("Queued job has no supported media acquisition path.")
+
         result = analyze_local_media(
             media_path,
             Path(metadata["result_dir"]),
@@ -36,7 +54,8 @@ def run_worker_once() -> bool:
             metadata={"stage": "failed", "language": language, "error": str(exc)[:1000]},
         )
     finally:
-        media_path.unlink(missing_ok=True)
+        if media_path is not None:
+            media_path.unlink(missing_ok=True)
     return True
 
 
