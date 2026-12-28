@@ -80,3 +80,14 @@ def test_download_evidence_returns_utf8_json_attachment(monkeypatch):
     )
     assert response.json()["evidence"]["transcript"]["text"] == "Привет"
     assert "not visually inspected" in response.text
+
+
+def test_browser_interface_is_served():
+    with TestClient(app) as client:
+        response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Voxa Vision" in response.text
+    assert "Upload and analyze" in response.text
+    assert 'value="ru"' in response.text
+    assert "/v1/jobs/" in response.text
