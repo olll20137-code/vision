@@ -42,3 +42,23 @@ def test_context_windows_reject_invalid_bounds():
         assert "finite and non-negative" in str(exc)
     else:
         raise AssertionError("negative window bounds should fail")
+
+
+def test_context_windows_are_clamped_to_media_duration():
+    timeline = [
+        {"timeline_index": 0, "timestamp_seconds": 9.0, "end_seconds": 9.0,
+         "modality": "video", "evidence_type": "candidate_scene_cut"},
+    ]
+    windows = build_evidence_context_windows(timeline, duration_seconds=10.0)
+    assert len(windows) == 1
+    assert windows[0]["start_seconds"] == 4.0
+    assert windows[0]["end_seconds"] == 10.0
+
+
+def test_context_windows_reject_invalid_media_duration():
+    try:
+        build_evidence_context_windows([], duration_seconds=0)
+    except ValueError as exc:
+        assert "duration_seconds" in str(exc)
+    else:
+        raise AssertionError("invalid duration should fail")
