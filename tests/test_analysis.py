@@ -32,6 +32,7 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
         return FakeTranscript()
 
     monkeypatch.setattr(analysis, "extract_media", fake_extract)
+    monkeypatch.setattr(analysis, "analyze_frames", lambda frames: type("Visual", (), {"to_dict": lambda self: {"status": "not_started", "backend": "florence2", "frame_results": []}})())
     monkeypatch.setattr(analysis, "transcribe_audio", fake_transcribe)
     monkeypatch.setattr(
         analysis, "analyze_acoustics",
@@ -69,6 +70,8 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     assert result["subtitle_comparisons"][0]["comparisons"][0]["status"] == "text_match"
     assert "Do not merge or overwrite" in result["subtitle_evidence_policy"]
     assert result["visual_analysis_status"] == "not_started"
+    assert result["visual_analysis"]["status"] == "not_started"
+    assert result["visual_analysis"]["backend"] == "florence2"
 
 
 def test_analyze_local_media_without_audio_returns_no_transcript(tmp_path, monkeypatch):
