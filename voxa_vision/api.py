@@ -213,7 +213,7 @@ async def download_job_evidence(job_id: str) -> Response:
     package = await read_job_evidence(job_id)
     safe_job_id = "".join(char for char in job_id if char.isalnum() or char in "-_")
     filename = f"voxa-evidence-{safe_job_id or 'job'}.json"
-    payload = json.dumps(package, ensure_ascii=False, indent=2) + "\\n"
+    payload = json.dumps(package, ensure_ascii=False, indent=2) + "\n"
     return Response(
         content=payload.encode("utf-8"),
         media_type="application/json",
