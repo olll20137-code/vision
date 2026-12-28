@@ -72,3 +72,45 @@ def test_empty_or_malformed_segments_are_skipped():
 
     assert len(result["transcript_index"]) == 1
     assert result["transcript_index"][0]["text"] == "Useful"
+
+def test_lexical_context_candidates_link_similar_segments_across_clips_only():
+    result = build_session_comparison([
+        _clip("clip-a", "en", [
+            {"start_seconds": 4.0, "end_seconds": 7.0,
+             "text": "We should discuss the project timeline today"},
+        ]),
+        _clip("clip-b", "en", [
+            {"start_seconds": 40.0, "end_seconds": 43.0,
+             "text": "We should discuss the project timeline tomorrow"},
+        ]),
+    ])
+
+    candidates = result["context_overlap_candidates"]
+    assert len(candidates) == 1
+    candidate = candidates[0]
+    assert candidate["match_type"] == "same_language_lexical_context_candidate"
+    assert candidate["similarity"] >= 0.5
+    assert "we should discuss" in candidate["shared_three_word_phrases"]
+    assert candidate["first"]["job_id"] == "clip-a"
+    assert candidate["second"]["job_id"] == "clip-b"
+    assert candidate["first"]["start_seconds"] == 4.0
+    assert candidate["second"]["start_seconds"] == 40.0
+    assert "not semantic equivalence" in candidate["interpretation_limit"]
+
+
+def test_context_candidates_do_not_compare_different_languages_or_same_clip():
+    result = build_session_comparison([
+        _clip("clip-a", "en", [
+            {"start_seconds": 0, "end_seconds": 3,
+             "text": "We should discuss the project timeline today"},
+            {"start_seconds": 5, "end_seconds": 8,
+             "text": "We should discuss the project timeline tomorrow"},
+        ]),
+        _clip("clip-b", "ru", [
+            {"start_seconds": 0, "end_seconds": 3,
+             "text": "We should discuss the project timeline today"},
+        ]),
+    ])
+
+    assert result["context_overlap_candidates"] == []
+
