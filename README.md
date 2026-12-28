@@ -15,7 +15,8 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 - Report unsupported bitmap subtitle codecs instead of silently dropping them.
 - Transcribe local audio in English, Russian, or Thai using a shared Whisper adapter.
 - Return phrase-level ASR timestamps and an extracted-frame manifest.
-- Compare embedded subtitle cues against overlapping ASR segments by timestamp, reporting exact normalized text matches, text differences, missing ASR overlap, and language mismatches.\n- Run optional local speaker diarization through NVIDIA NeMo-Speech.cpp when its CLI is installed; parse RTTM speaker turns and map them onto ASR segments while preserving ambiguous overlaps.
+- Compare embedded subtitle cues against overlapping ASR segments by timestamp, reporting exact normalized text matches, text differences, missing ASR overlap, and language mismatches.
+- Run optional local speaker diarization through NVIDIA NeMo-Speech.cpp when its CLI is installed; parse RTTM speaker turns and map them onto ASR segments while preserving ambiguous overlaps.
 
 ## Run locally
 
