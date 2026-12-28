@@ -96,6 +96,10 @@ def test_browser_interface_is_served():
     assert "metadata?.stage" in response.text
     assert 'id="research-session"' in response.text
     assert 'id="create-session"' in response.text
+    assert 'id="saved-sessions"' in response.text
+    assert 'id="load-session"' in response.text
+    assert 'id="refresh-sessions"' in response.text
+    assert '"/v1/sessions"' in response.text
     assert 'id="attach-job"' in response.text
     assert 'id="refresh-session"' in response.text
     assert "/v1/sessions/" in response.text
@@ -124,3 +128,19 @@ def test_download_session_evidence_returns_utf8_json(monkeypatch):
         'attachment; filename="voxa-session-session-123.json"'
     )
     assert response.json()["session"]["title"] == "Исследование"
+
+
+def test_list_research_sessions_endpoint(tmp_path, monkeypatch):
+    from voxa_vision.storage import create_research_session
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "list-sessions.sqlite3"))
+    initialize_database()
+    create_research_session("session-a", "Первая сессия", "2026-12-28T00:00:00+00:00")
+    create_research_session("session-b", "Second session", "2026-12-29T00:00:00+00:00")
+    with TestClient(app) as client:
+        response = client.get("/v1/sessions")
+    assert response.status_code == 200
+    assert [item["session_id"] for item in response.json()["sessions"]] == [
+        "session-b", "session-a"
+    ]
+    assert response.json()["sessions"][0]["job_count"] == 0
