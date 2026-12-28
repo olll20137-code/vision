@@ -32,7 +32,7 @@ jobs:
       - name: Install Voxa and supported Florence dependencies
         run: |
           python -m pip install --no-cache-dir -e .
-          python -m pip install --no-cache-dir "transformers>=4.45,<5.0" "Pillow>=10" "einops>=0.7" "timm>=0.9"
+          python -m pip install --no-cache-dir "transformers==4.45.2" "Pillow>=10" "einops>=0.7" "timm>=0.9"
 
       - name: Run real Florence-2 inference on a generated test frame
         env:
