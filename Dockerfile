@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     VOXA_RESULT_DIR=/app/data/results
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg bash \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
