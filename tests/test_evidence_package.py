@@ -16,6 +16,10 @@ def test_builds_evidence_handoff_without_inventing_visual_observations():
                 "frames": [{"timestamp_seconds": 0.0, "path": "frame_000.jpg"}],
                 "evidence_timeline": [{"evidence_type": "asr_segment", "timestamp_seconds": 0.0}],
                 "cross_modal_temporal_links": [],
+                "evidence_context_windows": [{
+                    "window_id": "context_0001", "start_seconds": 0.0,
+                    "end_seconds": 10.0, "timeline_indices": [0, 1],
+                }],
             },
         },
     }
@@ -28,6 +32,8 @@ def test_builds_evidence_handoff_without_inventing_visual_observations():
     assert package["evidence"]["transcript"]["text"] == "Hello"
     assert package["evidence"]["evidence_timeline"][0]["evidence_type"] == "asr_segment"
     assert package["evidence"]["visual_analysis_status"] == "not_started"
+    assert package["evidence"]["evidence_context_windows"][0]["window_id"] == "context_0001"
+    assert any("timestamp proximity only" in item for item in package["limitations"])
     assert any("not visually inspected" in item for item in package["limitations"])
     assert "never invent observations from frame paths" in package["chatgpt_instructions"]
 
