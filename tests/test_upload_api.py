@@ -1,14 +1,13 @@
 from voxa_vision import api
-from voxa_vision import worker
 
 
-def test_upload_is_queued_then_worker_processes_it(tmp_path, monkeypatch) -> None:
+def test_upload_runs_processing_and_persists_result(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
     monkeypatch.setattr(api, "UPLOAD_ROOT", tmp_path / "uploads")
     monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
 
     def fake_analysis(media_path, output_dir, *, language):
-        assert str(media_path).endswith(".mp4")
+        assert media_path.endswith(".mp4")
         assert language == "ru"
         return {
             "status": "completed",
@@ -18,7 +17,7 @@ def test_upload_is_queued_then_worker_processes_it(tmp_path, monkeypatch) -> Non
             "visual_analysis_status": "not_started",
         }
 
-    monkeypatch.setattr(worker, "analyze_local_media", fake_analysis)
+    monkeypatch.setattr(api, "analyze_local_media", fake_analysis)
 
     from fastapi.testclient import TestClient
 
@@ -29,17 +28,14 @@ def test_upload_is_queued_then_worker_processes_it(tmp_path, monkeypatch) -> Non
             files={"file": ("sample.mp4", b"fake media bytes", "video/mp4")},
         )
         assert response.status_code == 202
-        payload = response.json()
-        assert payload["status"] == "queued"
-        assert "media_path" not in payload["metadata"]
-        job_id = payload["job_id"]
+        job_id = response.json()["job_id"]
 
-        assert worker.run_worker_once() is True
         fetched = client.get(f"/v1/jobs/{job_id}")
         assert fetched.status_code == 200
-        result = fetched.json()
-        assert result["status"] == "completed"
-        assert result["metadata"]["result"]["transcript"]["text"] == "Привет"
+        payload = fetched.json()
+        assert payload["status"] == "completed"
+        assert payload["metadata"]["stage"] == "completed"
+        assert payload["metadata"]["result"]["transcript"]["text"] == "Привет"
 
 
 def test_upload_rejects_unsupported_language(tmp_path, monkeypatch) -> None:
