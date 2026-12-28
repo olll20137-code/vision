@@ -45,3 +45,15 @@ def test_rejects_invalid_thresholds():
         pass
     else:
         raise AssertionError("Invalid threshold must be rejected")
+
+
+def test_overlapping_turns_for_same_speaker_are_not_double_counted():
+    segments = [{"start_seconds": 0.0, "end_seconds": 2.0, "text": "Hello"}]
+    turns = [
+        {"start_seconds": 0.0, "end_seconds": 1.5, "speaker_id": "speaker_1"},
+        {"start_seconds": 0.5, "end_seconds": 2.0, "speaker_id": "speaker_1"},
+    ]
+    result = attribute_speakers(segments, turns)[0]
+    assert result.status == "assigned"
+    assert result.speaker_id == "speaker_1"
+    assert result.coverage == 1.0
