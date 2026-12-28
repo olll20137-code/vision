@@ -38,3 +38,17 @@ def test_rejects_negative_tolerance():
         assert "must not be negative" in str(exc)
     else:
         raise AssertionError("negative tolerance should fail")
+
+
+
+def test_scene_cut_can_be_linked_as_timestamped_video_boundary():
+    timeline = [
+        {"timeline_index": 0, "timestamp_seconds": 4.0, "end_seconds": 5.0,
+         "evidence_type": "asr_segment"},
+        {"timeline_index": 1, "timestamp_seconds": 4.5, "end_seconds": 4.5,
+         "evidence_type": "candidate_scene_cut"},
+    ]
+    links = build_cross_modal_temporal_links(timeline)
+    assert len(links) == 1
+    assert links[0]["video_evidence_type"] == "candidate_scene_cut"
+    assert links[0]["relation"] == "temporal_overlap"
