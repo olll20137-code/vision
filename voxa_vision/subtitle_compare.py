@@ -32,6 +32,13 @@ def _normalize(text: str) -> str:
     return " ".join(value.split())
 
 
+def _language_code(value: str | None) -> str | None:
+    if not value:
+        return None
+    code = value.split("-")[0].casefold()
+    return {"eng": "en", "rus": "ru", "tha": "th"}.get(code, code)
+
+
 def compare_subtitle_segments(
     subtitle_segments: Iterable[dict[str, Any]],
     asr_segments: Iterable[dict[str, Any]],
@@ -46,10 +53,11 @@ def compare_subtitle_segments(
     """
     subtitles = list(subtitle_segments)
     asr = list(asr_segments)
+    subtitle_code = _language_code(subtitle_language)
+    asr_code = _language_code(asr_language)
     language_mismatch = bool(
-        subtitle_language and asr_language
-        and subtitle_language.split("-")[0].casefold()
-        != asr_language.split("-")[0].casefold()
+        subtitle_code and asr_code and subtitle_code != "und"
+        and asr_code != "und" and subtitle_code != asr_code
     )
     results: list[SubtitleComparison] = []
 
