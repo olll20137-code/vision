@@ -82,9 +82,10 @@ def build_visual_observation_candidates(
     *,
     max_observations: int = 5000,
     max_candidates: int = 500,
+    max_caption_frames: int = 1000,
 ) -> dict[str, Any]:
     """Group exact normalized object labels observed in at least two source clips."""
-    if max_observations < 1 or max_candidates < 1:
+    if max_observations < 1 or max_candidates < 1 or max_caption_frames < 1:
         raise ValueError("Candidate limits must be positive.")
 
     hits: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -92,6 +93,7 @@ def build_visual_observation_candidates(
     caption_frames: list[dict[str, Any]] = []
     total_observations = 0
     truncated = False
+    caption_frames_truncated = False
 
     for clip in clips:
         job_id = clip.get("job_id")
@@ -117,7 +119,7 @@ def build_visual_observation_candidates(
                 continue
             caption = frame.get("caption")
             caption_tokens = _caption_tokens(caption)
-            if len(caption_tokens) >= 4:
+            if len(caption_tokens) >= 4 and len(caption_frames) < max_caption_frames:
                 caption_frames.append({
                     "job_id": job_id,
                     "platform": clip.get("platform"),
@@ -128,6 +130,8 @@ def build_visual_observation_candidates(
                     "timestamp_scope": "source_clip_local",
                     "evidence_type": "sampled_frame_caption",
                 })
+            elif len(caption_tokens) >= 4:
+                caption_frames_truncated = True
             objects = frame.get("objects") or []
             for object_index, obj in enumerate(objects):
                 if not isinstance(obj, dict):
@@ -188,6 +192,7 @@ def build_visual_observation_candidates(
         "visual_observation_candidates": candidates,
         "scene_caption_candidates": caption_candidates,
         "scene_caption_candidate_count": len(caption_candidates),
+        "scene_caption_observations_truncated": caption_frames_truncated,
         "visual_observation_count": total_observations,
         "visual_candidate_count": len(candidates),
         "visual_candidate_omitted_count": omitted_candidates,
