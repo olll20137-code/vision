@@ -70,24 +70,22 @@ def diarize_audio(
     output_dir: str | Path,
     *,
     executable: str | None = None,
-    model: str | None = None,
     timeout_seconds: int | None = None,
 ) -> DiarizationResult:
-    """Run local NeMo-Speech.cpp diarization, returning honest availability states."""
+    """Run the CLI's default local diarization model without unsupported flags."""
     cli = executable or os.getenv("VOXA_DIARIZATION_EXECUTABLE", "nemo-speech")
     resolved_cli = shutil.which(cli)
-    selected_model = model
     if resolved_cli is None:
         return DiarizationResult(
             status="unavailable", backend="nemo_speech_cpp",
-            model=selected_model, error=f"Executable not found: {cli}",
+            model=None, error=f"Executable not found: {cli}",
         )
 
     audio = Path(audio_path).expanduser()
     if not audio.is_file():
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp",
-            model=selected_model, error="Audio file does not exist.",
+            model=None, error="Audio file does not exist.",
         )
     destination = Path(output_dir).expanduser()
     try:
@@ -95,14 +93,12 @@ def diarize_audio(
     except OSError as exc:
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp",
-            model=selected_model, error=f"Output directory is not writable: {exc}",
+            model=None, error=f"Output directory is not writable: {exc}",
         )
 
     rttm_path = destination / "diarization.rttm"
     rttm_path.unlink(missing_ok=True)
     command = [resolved_cli, "diarize", str(audio), "--format", "rttm", "--output", str(rttm_path)]
-    if selected_model:
-        command.extend(["--model", selected_model])
     timeout = timeout_seconds or int(os.getenv("VOXA_DIARIZATION_TIMEOUT_SECONDS", "1800"))
     try:
         completed = subprocess.run(
@@ -111,33 +107,33 @@ def diarize_audio(
     except subprocess.TimeoutExpired:
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp",
-            model=selected_model, error=f"Diarization timed out after {timeout} seconds.",
+            model=None, error=f"Diarization timed out after {timeout} seconds.",
         )
     except OSError as exc:
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp",
-            model=selected_model, error=f"Could not start diarization runtime: {exc}",
+            model=None, error=f"Could not start diarization runtime: {exc}",
         )
 
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout).strip()[-1200:]
         return DiarizationResult(
-            status="failed", backend="nemo_speech_cpp", model=selected_model,
+            status="failed", backend="nemo_speech_cpp", model=None,
             error=detail or f"Diarization runtime exited with code {completed.returncode}.",
         )
     if not rttm_path.is_file():
         return DiarizationResult(
-            status="failed", backend="nemo_speech_cpp", model=selected_model,
+            status="failed", backend="nemo_speech_cpp", model=None,
             error="Runtime completed without producing an RTTM file.",
         )
     try:
         turns = parse_rttm(rttm_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError) as exc:
         return DiarizationResult(
-            status="failed", backend="nemo_speech_cpp", model=selected_model,
+            status="failed", backend="nemo_speech_cpp", model=None,
             error=f"Could not parse RTTM output: {exc}",
         )
     return DiarizationResult(
         status="completed", backend="nemo_speech_cpp",
-        model=selected_model, turns=turns,
+        model=None, turns=turns,
     )
