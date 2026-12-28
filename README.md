@@ -28,7 +28,8 @@ Requires Python 3.11 or newer and FFmpeg/ffprobe. To enable local speaker diariz
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev,asr,vision]"
-export VOXA_VISION_MODEL=microsoft/Florence-2-base-ft\nuvicorn voxa_vision.api:app --reload
+export VOXA_VISION_MODEL=microsoft/Florence-2-base-ft
+uvicorn voxa_vision.api:app --reload
 ```
 
 In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
