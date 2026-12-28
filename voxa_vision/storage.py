@@ -150,6 +150,16 @@ def create_research_session(session_id: str, title: str, created_at: str) -> Non
         )
 
 
+def rename_research_session(session_id: str, title: str) -> bool:
+    """Update a saved session title without changing attached jobs."""
+    with connect() as connection:
+        cursor = connection.execute(
+            "UPDATE research_sessions SET title = ? WHERE session_id = ?",
+            (title, session_id),
+        )
+    return cursor.rowcount == 1
+
+
 def attach_job_to_session(session_id: str, job_id: str, attached_at: str) -> bool:
     """Attach an existing job to a session; return False if either is missing."""
     with connect() as connection:
