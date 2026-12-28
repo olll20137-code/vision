@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from . import __version__
@@ -221,6 +221,62 @@ async def read_job_frame(job_id: str, frame_index: int) -> FileResponse:
     if not image_path.is_file() or image_path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
         raise HTTPException(status_code=404, detail="Frame image is not available")
     return FileResponse(image_path)
+
+@app.get(
+    "/v1/jobs/{job_id}/context",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_job_context(
+    job_id: str,
+    at_seconds: float = Query(..., ge=0),
+    radius_seconds: float = Query(default=5.0, ge=0, le=60),
+) -> dict:
+    """Return timestamp-bounded evidence from one completed media job."""
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="Moment context is available only after processing is completed.")
+    analysis = (job.get("metadata") or {}).get("result")
+    if not isinstance(analysis, dict):
+        raise HTTPException(status_code=409, detail="Completed job has no analysis result.")
+    timeline = analysis.get("evidence_timeline")
+    if not isinstance(timeline, list):
+        raise HTTPException(status_code=409, detail="Evidence timeline is not available for this job.")
+    start_seconds = max(0.0, at_seconds - radius_seconds)
+    end_seconds = at_seconds + radius_seconds
+    evidence = [
+        item for item in timeline
+        if isinstance(item, dict)
+        and isinstance(item.get("timestamp_seconds"), (int, float))
+        and isinstance(item.get("end_seconds"), (int, float))
+        and item["timestamp_seconds"] <= end_seconds
+        and item["end_seconds"] >= start_seconds
+    ]
+    frame_indices = sorted({
+        item["source"]["frame_index"]
+        for item in evidence
+        if item.get("evidence_type") in {"frame_caption", "frame_object_detection"}
+        and isinstance(item.get("source"), dict)
+        and isinstance(item["source"].get("frame_index"), int)
+        and item["source"]["frame_index"] >= 0
+    })
+    return _sanitize_result({
+        "job_id": job_id,
+        "requested_at_seconds": at_seconds,
+        "range_seconds": {"start": start_seconds, "end": end_seconds},
+        "evidence_count": len(evidence),
+        "evidence": evidence,
+        "source_frames": [
+            {"frame_index": index, "endpoint": f"/v1/jobs/{job_id}/frames/{index}"}
+            for index in frame_indices
+        ],
+        "interpretation_limit": (
+            "Records are selected by timestamp overlap only. Their proximity does not prove "
+            "semantic relevance, speaker identity, causation, or continuous visual activity."
+        ),
+    })
+
 
 @app.get(
     "/v1/jobs/{job_id}/evidence",
