@@ -252,6 +252,21 @@ async def create_session(payload: dict) -> dict:
     return {"session_id": session_id, "title": title.strip(), "created_at": created_at}
 
 
+@app.patch(
+    "/v1/sessions/{session_id}",
+    dependencies=[Depends(verify_api_key)],
+)
+async def rename_session(session_id: str, payload: dict) -> dict:
+    """Rename a saved research session."""
+    title = payload.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+        raise HTTPException(status_code=422, detail="title must be 1–200 characters")
+    from .storage import rename_research_session
+    if not rename_research_session(session_id, title.strip()):
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"session_id": session_id, "title": title.strip(), "status": "renamed"}
+
+
 @app.post(
     "/v1/sessions/{session_id}/jobs/{job_id}",
     dependencies=[Depends(verify_api_key)],
