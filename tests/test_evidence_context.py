@@ -62,3 +62,20 @@ def test_context_windows_reject_invalid_media_duration():
         assert "duration_seconds" in str(exc)
     else:
         raise AssertionError("invalid duration should fail")
+
+
+
+def test_context_window_limit_reports_omitted_windows():
+    timeline = [
+        {"timeline_index": index, "timestamp_seconds": float(index * 20),
+         "modality": "video", "evidence_type": "candidate_scene_cut"}
+        for index in range(4)
+    ]
+    windows = build_evidence_context_windows(
+        timeline, before_seconds=1, after_seconds=1, max_windows=2,
+    )
+    assert len(windows) == 2
+    assert windows[0]["truncated"] is False
+    assert windows[0]["omitted_window_count"] == 0
+    assert windows[1]["truncated"] is True
+    assert windows[1]["omitted_window_count"] == 2
