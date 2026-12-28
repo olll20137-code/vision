@@ -18,6 +18,7 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 - Compare embedded subtitle cues against overlapping ASR segments by timestamp, reporting exact normalized text matches, text differences, missing ASR overlap, and language mismatches.
 - Measure audio RMS levels, low-energy intervals, pauses, and approximate ASR-text speech rate (with Thai word-rate estimation deliberately withheld); estimate a timestamped fundamental-frequency (F0) contour using local autocorrelation; run optional local speaker diarization through NVIDIA NeMo-Speech.cpp when its CLI is installed.
 - Optionally analyze sampled frames locally with Microsoft's Florence-2 for detailed frame captions and object detections, keeping per-frame timestamps and errors.
+- Assemble ASR segments, subtitle cues, speaker turns, frame observations, pauses, and pitch measurements into one timestamp-sorted evidence timeline while retaining each item's modality and source.
 
 ## Run locally
 
