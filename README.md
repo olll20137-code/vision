@@ -68,7 +68,7 @@ Do not expose port 8000 directly to the public internet. For remote access, put 
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including analysis results when completed.
 - `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits, including bounded context windows around visual-change anchors and structured, modality-separated scene-evidence summaries.
 - `GET /v1/jobs/{job_id}/evidence/download` returns the same handoff as a UTF-8 JSON file attachment (`voxa-evidence-<job_id>.json`) for saving or sharing.
-- `POST /v1/sessions` creates a multi-video research session; `POST /v1/sessions/{session_id}/jobs/{job_id}` attaches an existing job; `GET /v1/sessions/{session_id}/evidence` returns completed clip evidence and separately lists pending jobs.
+- `POST /v1/sessions` creates a multi-video research session; `POST /v1/sessions/{session_id}/jobs/{job_id}` attaches an existing job; `GET /v1/sessions/{session_id}/evidence` returns completed clip evidence and separately lists pending jobs. `GET /v1/sessions/{session_id}/evidence/download` downloads the same session handoff as a UTF-8 JSON attachment.
 
 The default upload limit is 500 MiB. Configure it with `VOXA_MAX_UPLOAD_BYTES`; upload and result directories can be changed with `VOXA_UPLOAD_DIR` and `VOXA_RESULT_DIR`.
 
