@@ -97,3 +97,30 @@ def test_candidate_and_observation_limits_are_explicit():
     assert result["visual_observations_truncated"] is True
     assert result["visual_candidate_count"] == 1
     assert result["visual_candidate_omitted_count"] == 0
+
+
+def test_similar_scene_captions_are_lexical_candidates_across_clips():
+    result = build_visual_observation_candidates([
+        _clip("scene-a", [_frame(4.0, [], "A person standing near a large window in a bright room")]),
+        _clip("scene-b", [_frame(34.0, [], "A person standing near a large window inside a bright room")]),
+    ])
+    assert result["scene_caption_candidate_count"] == 1
+    candidate = result["scene_caption_candidates"][0]
+    assert candidate["match_type"] == "lexical_scene_caption_overlap_candidate"
+    assert candidate["similarity"] >= 0.5
+    assert candidate["shared_terms"]
+    assert [item["job_id"] for item in candidate["observations"]] == ["scene-a", "scene-b"]
+    assert [item["timestamp_seconds"] for item in candidate["observations"]] == [4.0, 34.0]
+    assert all(item["timestamp_scope"] == "source_clip_local" for item in candidate["observations"])
+    assert "not proof" in candidate["interpretation_limit"]
+
+
+def test_scene_caption_candidates_require_different_clips_and_sufficient_overlap():
+    result = build_visual_observation_candidates([
+        _clip("scene-a", [
+            _frame(1.0, [], "A person standing near a large window in a bright room"),
+            _frame(2.0, [], "A person standing near a large window inside a bright room"),
+        ]),
+        _clip("scene-b", [_frame(3.0, [], "Ocean waves on a quiet beach")]),
+    ])
+    assert result["scene_caption_candidates"] == []
