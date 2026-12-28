@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from . import __version__
 from .models import CreateJobRequest, JobResponse
@@ -188,6 +188,37 @@ async def read_job(job_id: str) -> JobResponse:
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return JobResponse(**_public_job(job))
+
+@app.get(
+    "/v1/jobs/{job_id}/frames/{frame_index}",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_job_frame(job_id: str, frame_index: int) -> FileResponse:
+    """Serve one extracted frame only from the completed job result directory."""
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    analysis = (job.get("metadata") or {}).get("result")
+    visual = analysis.get("visual_analysis") if isinstance(analysis, dict) else None
+    frames = visual.get("frame_results") if isinstance(visual, dict) else None
+    if not isinstance(frames, list) or not 0 <= frame_index < len(frames):
+        raise HTTPException(status_code=404, detail="Frame not found")
+    frame = frames[frame_index]
+    if not isinstance(frame, dict) or frame.get("status") != "completed":
+        raise HTTPException(status_code=404, detail="Frame image is not available")
+    result_dir_value = (job.get("metadata") or {}).get("result_dir")
+    image_path_value = frame.get("image_path")
+    if not isinstance(result_dir_value, str) or not isinstance(image_path_value, str):
+        raise HTTPException(status_code=404, detail="Frame image is not available")
+    try:
+        result_dir = Path(result_dir_value).resolve(strict=True)
+        image_path = Path(image_path_value).resolve(strict=True)
+        image_path.relative_to(result_dir)
+    except (OSError, ValueError):
+        raise HTTPException(status_code=404, detail="Frame image is not available")
+    if not image_path.is_file() or image_path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+        raise HTTPException(status_code=404, detail="Frame image is not available")
+    return FileResponse(image_path)
 
 @app.get(
     "/v1/jobs/{job_id}/evidence",
