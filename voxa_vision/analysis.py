@@ -12,6 +12,7 @@ from .subtitle_compare import compare_subtitle_segments
 from .speaker_attribution import attribute_speakers
 from .prosody import analyze_prosody
 from .visual_analysis import analyze_frames
+from .evidence_timeline import build_evidence_timeline
 
 
 def analyze_local_media(
@@ -98,7 +99,7 @@ def analyze_local_media(
                 asr_language=language,
             )],
         })
-    return {
+    result = {
         "status": "completed",
         "language": language,
         "transcript": transcript.to_dict() if transcript else None,
@@ -124,3 +125,5 @@ def analyze_local_media(
             "emotion, identity, or intent from visual appearance."
         ),
     }
+    result["evidence_timeline"] = build_evidence_timeline(result)
+    return result
