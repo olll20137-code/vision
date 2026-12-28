@@ -51,6 +51,7 @@ small{opacity:.75}
 <input id="attach-job-id" type="text" placeholder="Paste a Voxa job ID">
 <button id="attach-job" type="button">Add job to session</button>
 <button id="refresh-session" type="button" disabled>Refresh session evidence</button>
+<button id="compare-session" type="button" disabled>Compare transcripts across clips</button>
 <a id="session-download" hidden>Download complete session evidence (JSON)</a>
 <div id="session-clips" aria-live="polite"></div>
 <pre id="session-evidence" aria-live="polite"></pre>
@@ -77,6 +78,7 @@ const sessionDownload=document.getElementById("session-download");
 const createSessionButton=document.getElementById("create-session");
 const attachJobButton=document.getElementById("attach-job");
 const refreshSessionButton=document.getElementById("refresh-session");
+const compareSessionButton=document.getElementById("compare-session");
 let activeSessionId=null;
 function headers(){const key=keyInput.value.trim();return key?{"X-API-Key":key}:{};}
 async function requestJson(url,options={}){
@@ -247,6 +249,7 @@ createSessionButton.addEventListener("click",async()=>{
     renameSessionButton.disabled=false;
     sessionState.textContent="Active session: "+data.title+" ("+activeSessionId+")";
     refreshSessionButton.disabled=false;
+    compareSessionButton.disabled=false;
     sessionEvidence.textContent="";
     await loadSavedSessions();
   }catch(error){sessionState.textContent=error.message;}
@@ -259,6 +262,7 @@ loadSessionButton.addEventListener("click",async()=>{
   renameSessionTitle.value=savedSessions.options[savedSessions.selectedIndex].text.split(" — ")[0];
   renameSessionButton.disabled=false;
   refreshSessionButton.disabled=false;
+  compareSessionButton.disabled=false;
   try{await refreshSession();}
   catch(error){sessionState.textContent=error.message;}
 });
@@ -294,6 +298,16 @@ attachJobButton.addEventListener("click",async()=>{
   finally{attachJobButton.disabled=false;}
 });
 loadSavedSessions().catch(error=>{sessionState.textContent=error.message;});
+compareSessionButton.addEventListener("click",async()=>{
+  if(!activeSessionId)return;
+  compareSessionButton.disabled=true;
+  try{
+    const comparison=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/comparison");
+    document.getElementById("session-clip-detail").textContent=JSON.stringify(comparison,null,2);
+    sessionState.textContent="Comparison ready: "+comparison.clip_count+" completed clip(s), "+comparison.repeated_exact_phrases.length+" repeated exact phrase(s), "+comparison.pending_jobs.length+" pending job(s).";
+  }catch(error){sessionState.textContent=error.message;}
+  finally{compareSessionButton.disabled=false;}
+});
 refreshSessionButton.addEventListener("click",async()=>{
   refreshSessionButton.disabled=true;
   try{await refreshSession();}catch(error){sessionState.textContent=error.message;}
