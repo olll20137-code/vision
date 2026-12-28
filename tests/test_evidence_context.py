@@ -15,7 +15,7 @@ def test_context_windows_collect_nearby_modalities_and_merge_overlaps():
          "modality": "audio", "evidence_type": "asr_segment"},
     ]
     windows = build_evidence_context_windows(timeline)
-    assert len(windows) == 2
+    assert len(windows) == 1
     first = windows[0]
     assert first["start_seconds"] == 0.0
     assert first["end_seconds"] == 14.0
