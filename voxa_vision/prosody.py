@@ -139,8 +139,17 @@ def analyze_prosody(
         rms = math.sqrt(sum(value * value for value in frame) / len(frame))
         if rms <= 0 or 20.0 * math.log10(rms / 32768.0) < min_rms_dbfs:
             continue
+        # Decimate by four before autocorrelation to keep the pure-Python
+        # tracker practical on long recordings while retaining a 2 kHz Nyquist
+        # limit, well above the configured speech-pitch range.
+        factor = 4
+        reduced = [
+            sum(frame[index:index + factor]) / factor
+            for index in range(0, len(frame) - factor + 1, factor)
+        ]
         estimate = _estimate_frame_pitch(
-            frame, sample_rate, min_pitch_hz, max_pitch_hz, min_periodicity,
+            reduced, sample_rate // factor,
+            min_pitch_hz, max_pitch_hz, min_periodicity,
         )
         if estimate is None:
             continue
