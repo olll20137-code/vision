@@ -11,7 +11,7 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 - Queue uploaded media for a separate worker process and recover interrupted jobs.
 - Inspect authorized local media with ffprobe.
 - Extract bounded, timestamped video frames and mono 16 kHz WAV audio with FFmpeg.
-- Extract embedded text subtitle streams to separate timestamped SRT files, preserving stream index, codec, language, and title metadata.
+- Extract embedded text subtitle streams to separate SRT files, preserving stream index, codec, language, and title metadata; parse each cue into an independent segment with start/end timestamps and text.
 - Report unsupported bitmap subtitle codecs instead of silently dropping them.
 - Transcribe local audio in English, Russian, or Thai using a shared Whisper adapter.
 - Return phrase-level ASR timestamps and an extracted-frame manifest.
@@ -40,7 +40,7 @@ The default upload limit is 500 MiB. Configure it with `VOXA_MAX_UPLOAD_BYTES`; 
 
 ## Evidence policy
 
-ASR transcript and embedded subtitle tracks are separate evidence sources. Voxa must not merge, overwrite, or silently prefer one over the other. Subtitle extraction currently converts supported text-based tracks (SubRip/SRT, ASS/SSA, WebVTT, MOV_TEXT, and text) to SRT while preserving each track's source metadata. Bitmap subtitle formats are reported as unsupported.
+ASR transcript and embedded subtitle tracks are separate evidence sources. Voxa must not merge, overwrite, or silently prefer one over the other. Subtitle extraction currently converts supported text-based tracks (SubRip/SRT, ASS/SSA, WebVTT, MOV_TEXT, and text) to SRT while preserving each track's source metadata, then parses cues into independent timestamped segments. Malformed or empty cues are skipped; the original extracted SRT remains available. Bitmap subtitle formats are reported as unsupported.
 
 Extracted frames are not visual findings. Visual understanding, speaker diarization, audio/video synchronization, remote acquisition beyond the supported Commons adapter, and ChatGPT-facing result delivery remain future modules. Future findings must include timestamps, modality, supporting evidence, and confidence. If only a transcript is available, Voxa must not describe visual behavior as observed.
 
