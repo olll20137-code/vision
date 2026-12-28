@@ -94,7 +94,7 @@ def _attach_temporal_context(
     nearby = []
     for item in timeline:
         if not isinstance(item, dict) or item.get("modality") not in {"audio", "text"}:
-                continue
+            continue
         try:
             start = float(item["timestamp_seconds"])
             end = float(item.get("end_seconds", start))
