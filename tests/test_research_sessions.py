@@ -210,14 +210,22 @@ def test_session_comparison_indexes_transcripts_across_clips_without_merging_tim
         "transcript": {"text": "Hello world", "language": "en", "segments": [
             {"start_seconds": 1.0, "end_seconds": 2.0, "text": "Hello, world!"},
         ]},
-        "visual_analysis_status": "not_started",
+        "visual_analysis_status": "completed",
+        "visual_analysis": {"status": "completed", "frame_results": [
+            {"timestamp_seconds": 3.0, "status": "completed", "caption": "A person near a window",
+             "objects": [{"label": "Person", "bbox_xyxy": [1, 2, 30, 60]}]},
+        ]},
     }
     result_b = {
         "status": "completed", "language": "en",
         "transcript": {"text": "hello world", "language": "en", "segments": [
             {"start_seconds": 21.0, "end_seconds": 22.0, "text": " hello   WORLD "},
         ]},
-        "visual_analysis_status": "not_started",
+        "visual_analysis_status": "completed",
+        "visual_analysis": {"status": "completed", "frame_results": [
+            {"timestamp_seconds": 23.0, "status": "completed", "caption": "A person beside a table",
+             "objects": [{"label": " person ", "bbox_xyxy": [10, 12, 50, 90]}]},
+        ]},
     }
     insert_job(_job("compare-a", "completed", result_a))
     insert_job(_job("compare-b", "completed", result_b))
@@ -241,5 +249,11 @@ def test_session_comparison_indexes_transcripts_across_clips_without_merging_tim
     assert match["normalized_text"] == "hello world"
     assert [item["start_seconds"] for item in match["occurrences"]] == [1.0, 21.0]
     assert all(item["timestamp_scope"] == "source_clip_local" for item in payload["transcript_index"])
+    assert payload["visual_candidate_count"] == 1
+    visual_match = payload["visual_observation_candidates"][0]
+    assert visual_match["normalized_label"] == "person"
+    assert [item["job_id"] for item in visual_match["observations"]] == ["compare-a", "compare-b"]
+    assert [item["timestamp_seconds"] for item in visual_match["observations"]] == [3.0, 23.0]
+    assert visual_match["identity_status"] == "category_match_only"
     assert missing.status_code == 404
 
