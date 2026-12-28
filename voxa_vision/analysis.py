@@ -13,6 +13,7 @@ from .speaker_attribution import attribute_speakers
 from .prosody import analyze_prosody
 from .visual_analysis import analyze_frames
 from .evidence_timeline import build_evidence_timeline
+from .visual_changes import build_visual_change_events
 
 
 def analyze_local_media(
@@ -118,6 +119,7 @@ def analyze_local_media(
             for frame in extracted.frames
         ],
         "visual_analysis": visual_analysis_data,
+        "visual_change_events": build_visual_change_events(visual_analysis_data),
         "visual_analysis_status": visual_analysis_data["status"],
         "evidence_policy": (
             "Frame captions and object detections describe sampled frames only. "
