@@ -52,3 +52,34 @@ def test_no_subtitle_streams_returns_empty_tuple(tmp_path, monkeypatch):
         ),
     )
     assert extract_subtitle_tracks(media, tmp_path / "out") == ()
+
+
+from voxa_vision.subtitles import parse_srt
+
+
+def test_parse_srt_preserves_timestamps_and_multiline_text():
+    content = "\\ufeff1\\r\\n00:00:01,250 --> 00:00:02,750\\r\\nFirst line\\r\\nsecond line\\r\\n\\r\\n2\\r\\n00:00:03.000 --> 00:00:04.500\\r\\nSecond cue\\r\\n"
+    segments = parse_srt(content)
+
+    assert len(segments) == 2
+    assert segments[0].cue_index == 1
+    assert segments[0].start_seconds == 1.25
+    assert segments[0].end_seconds == 2.75
+    assert segments[0].text == "First line\\nsecond line"
+    assert segments[1].start_seconds == 3.0
+    assert segments[1].end_seconds == 4.5
+    assert segments[1].text == "Second cue"
+
+
+def test_parse_srt_skips_malformed_and_empty_cues():
+    content = (
+        "1\\nnot a timestamp\\nIgnored\\n\\n"
+        "2\\n00:00:05,000 --> 00:00:04,000\\nReversed\\n\\n"
+        "3\\n00:00:06,000 --> 00:00:07,000\\n\\n"
+        "4\\n00:00:08,000 --> 00:00:09,000\\nValid cue\\n"
+    )
+    segments = parse_srt(content)
+
+    assert len(segments) == 1
+    assert segments[0].cue_index == 1
+    assert segments[0].text == "Valid cue"
