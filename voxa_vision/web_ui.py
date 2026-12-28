@@ -304,7 +304,7 @@ compareSessionButton.addEventListener("click",async()=>{
   try{
     const comparison=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/comparison");
     document.getElementById("session-clip-detail").textContent=JSON.stringify(comparison,null,2);
-    sessionState.textContent="Comparison ready: "+comparison.clip_count+" completed clip(s), "+comparison.repeated_exact_phrases.length+" repeated exact phrase(s), "+comparison.context_overlap_candidates.length+" text context candidate(s), "+comparison.visual_candidate_count+" visual category candidate(s), "+comparison.pending_jobs.length+" pending job(s).";
+    sessionState.textContent="Comparison ready: "+comparison.clip_count+" completed clip(s), "+comparison.repeated_exact_phrases.length+" repeated exact phrase(s), "+comparison.context_overlap_candidates.length+" text context candidate(s), "+comparison.visual_candidate_count+" visual category candidate(s), "+comparison.scene_caption_candidate_count+" scene caption candidate(s), "+comparison.pending_jobs.length+" pending job(s).";
   }catch(error){sessionState.textContent=error.message;}
   finally{compareSessionButton.disabled=false;}
 });
