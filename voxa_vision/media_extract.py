@@ -97,33 +97,61 @@ def extract_media(
 
     frames: list[ExtractedFrame] = []
     if video_streams:
-        # Prioritize frames around candidate cuts, then fill remaining budget
-        # with the regular interval so the whole clip remains represented.
-        regular = []
-        timestamp = 0.0
-        while timestamp < info.duration_seconds and len(regular) < max_frames:
-            regular.append(timestamp)
-            timestamp = len(regular) * frame_interval_seconds
-        cut_candidates: list[float] = []
+        # Keep a baseline distributed across the entire clip, then use the
+        # remaining budget for samples around candidate scene cuts.
+        valid_cuts: list[float] = []
         for cut in scene_change_timestamps or []:
             try:
                 cut_value = float(cut)
             except (TypeError, ValueError):
                 continue
             if 0.0 <= cut_value < info.duration_seconds:
-                cut_candidates.extend((cut_value - 0.5, cut_value, cut_value + 0.5))
-        cut_candidates = [
-            value for value in cut_candidates
+                valid_cuts.append(cut_value)
+
+        if valid_cuts:
+            baseline_budget = max(1, (max_frames + 1) // 2)
+            if baseline_budget == 1:
+                regular = [0.0]
+            else:
+                regular = [
+                    info.duration_seconds * index / (baseline_budget - 1)
+                    for index in range(baseline_budget)
+                ]
+        else:
+            regular = []
+            timestamp = 0.0
+            while timestamp < info.duration_seconds and len(regular) < max_frames:
+                regular.append(timestamp)
+                timestamp = len(regular) * frame_interval_seconds
+
+        cut_candidates = sorted({
+            round(value, 3)
+            for cut in valid_cuts
+            for value in (cut - 0.5, cut, cut + 0.5)
             if 0.0 <= value < info.duration_seconds
-        ]
+        })
+        scene_budget = max_frames - len(regular)
+        if scene_budget > 0 and cut_candidates:
+            if len(cut_candidates) <= scene_budget:
+                chosen_cuts = cut_candidates
+            elif scene_budget == 1:
+                chosen_cuts = [cut_candidates[len(cut_candidates) // 2]]
+            else:
+                chosen_indices = {
+                    round(index * (len(cut_candidates) - 1) / (scene_budget - 1))
+                    for index in range(scene_budget)
+                }
+                chosen_cuts = [cut_candidates[index] for index in sorted(chosen_indices)]
+        else:
+            chosen_cuts = []
+
         selected: list[float] = []
-        for value in cut_candidates + regular:
+        for value in regular + chosen_cuts:
             rounded = round(value, 3)
             if not any(abs(rounded - existing) < 0.25 for existing in selected):
                 selected.append(rounded)
-            if len(selected) >= max_frames:
-                break
         selected.sort()
+        selected = selected[:max_frames]
         for frame_index, timestamp in enumerate(selected):
             frame_path = destination / f"frame_{frame_index:05d}_{timestamp:010.3f}s.jpg"
             _run([
@@ -137,7 +165,7 @@ def extract_media(
                     f"FFmpeg did not produce the expected frame at {timestamp:.3f}s."
                 )
             frames.append(ExtractedFrame(timestamp_seconds=timestamp, path=str(frame_path.resolve())))
-            
+
     audio_path: str | None = None
     if extract_audio and audio_streams:
         wav_path = destination / "audio_mono_16khz.wav"
