@@ -34,7 +34,7 @@ export VOXA_VISION_MODEL=microsoft/Florence-2-base-ft
 uvicorn voxa_vision.api:app --reload
 ```
 
-In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
+Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. Select a media file and language; Voxa uploads it, polls the job status, and exposes the evidence JSON download when processing completes. If `VOXA_VISION_API_KEY` is set, enter that key in the interface; it is held only in the page and sent in request headers. In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
 
 ## API
 
