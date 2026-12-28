@@ -189,3 +189,32 @@ def get_research_session(session_id: str) -> dict[str, Any] | None:
         item["metadata"] = json.loads(item.pop("metadata_json"))
         jobs.append(item)
     return {**dict(session), "jobs": jobs}
+
+
+def list_research_sessions() -> list[dict[str, Any]]:
+    """Return saved sessions with job counts, newest first."""
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                s.session_id,
+                s.title,
+                s.created_at,
+                COUNT(j.job_id) AS job_count,
+                SUM(CASE WHEN j.status = 'completed' THEN 1 ELSE 0 END) AS completed_count,
+                SUM(CASE WHEN j.job_id IS NOT NULL AND j.status != 'completed' THEN 1 ELSE 0 END) AS pending_count
+            FROM research_sessions s
+            LEFT JOIN session_jobs sj ON sj.session_id = s.session_id
+            LEFT JOIN jobs j ON j.job_id = sj.job_id
+            GROUP BY s.session_id, s.title, s.created_at
+            ORDER BY s.created_at DESC, s.session_id
+            """
+        ).fetchall()
+    return [
+        {
+            **dict(row),
+            "completed_count": row["completed_count"] or 0,
+            "pending_count": row["pending_count"] or 0,
+        }
+        for row in rows
+    ]
