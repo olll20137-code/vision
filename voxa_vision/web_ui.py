@@ -44,6 +44,7 @@ small{opacity:.75}
 <input id="attach-job-id" type="text" placeholder="Paste a Voxa job ID">
 <button id="attach-job" type="button">Add job to session</button>
 <button id="refresh-session" type="button" disabled>Refresh session evidence</button>
+<a id="session-download" hidden>Download complete session evidence (JSON)</a>
 <pre id="session-evidence" aria-live="polite"></pre>
 </section>
 <div id="status" role="status" aria-live="polite">Ready. The server must be running with a Voxa worker.</div>
@@ -58,6 +59,7 @@ const keyInput=document.getElementById("api-key");
 const sessionTitle=document.getElementById("session-title");
 const sessionState=document.getElementById("session-state");
 const sessionEvidence=document.getElementById("session-evidence");
+const sessionDownload=document.getElementById("session-download");
 const createSessionButton=document.getElementById("create-session");
 const attachJobButton=document.getElementById("attach-job");
 const refreshSessionButton=document.getElementById("refresh-session");
@@ -73,6 +75,21 @@ async function refreshSession(){
   const data=await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/evidence");
   sessionEvidence.textContent=JSON.stringify(data,null,2);
   sessionState.textContent="Session: "+data.session.title+" | "+data.clip_count+" completed clip(s) | "+data.pending_jobs.length+" pending job(s).";
+  sessionDownload.hidden=false;
+  sessionDownload.href="/v1/sessions/"+encodeURIComponent(activeSessionId)+"/evidence/download";
+  sessionDownload.onclick=event=>{
+    const key=keyInput.value.trim();
+    if(!key)return;
+    event.preventDefault();
+    fetch(sessionDownload.href,{headers:headers()}).then(response=>{
+      if(!response.ok)throw new Error("Session download failed ("+response.status+").");
+      return response.blob();
+    }).then(blob=>{
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=url;link.download="voxa-session-"+activeSessionId+".json";link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }).catch(error=>{sessionState.textContent=error.message;});
+  };
 }
 function showStatus(message){statusBox.textContent=message;}
 async function poll(jobId){
