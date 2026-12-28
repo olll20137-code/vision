@@ -78,6 +78,11 @@ jobs:
               raise RuntimeError("ASR returned no timestamped transcript segments")
           if not result.get("frames"):
               raise RuntimeError("No video frames were extracted")
+          acoustics = result.get("acoustic_features", {})
+          if acoustics.get("status") != "completed":
+              raise RuntimeError(f"Acoustic analysis did not complete: {acoustics}")
+          if acoustics.get("sample_rate") != 16000:
+              raise RuntimeError(f"Unexpected extracted-audio sample rate: {acoustics}")
           if result.get("visual_analysis_status") != "not_started":
               raise RuntimeError("Visual-analysis status violates the evidence policy")
 
@@ -91,6 +96,10 @@ jobs:
           print(f"Transcript characters: {len(transcript['text'])}")
           print(f"Timestamped segments: {len(transcript['segments'])}")
           print(f"Extracted frames: {len(result['frames'])}")
+          print(f"Acoustic duration: {acoustics['duration_seconds']} seconds")
+          print(f"Low-energy duration: {acoustics['silence_duration_seconds']} seconds")
+          print(f"Detected pauses: {len(acoustics['pauses'])}")
+          print(f"Diarization status: {result.get('diarization', {}).get('status')}")
           print(f"Visual analysis: {result['visual_analysis_status']}")
           print("Transcript preview:")
           print(transcript["text"][:1200])
