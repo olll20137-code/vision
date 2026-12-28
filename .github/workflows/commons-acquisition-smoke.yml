@@ -15,9 +15,9 @@ jobs:
     timeout-minutes: 40
     env:
       VOXA_ASR_MODEL: openai/whisper-tiny
-      VOXA_VISION_DB_PATH: ${{ runner.temp }}/voxa-commons/jobs.sqlite3
-      VOXA_UPLOAD_DIR: ${{ runner.temp }}/voxa-commons/uploads
-      VOXA_RESULT_DIR: ${{ runner.temp }}/voxa-commons/results
+      VOXA_VISION_DB_PATH: ./data/voxa-commons/jobs.sqlite3
+      VOXA_UPLOAD_DIR: ./data/voxa-commons/uploads
+      VOXA_RESULT_DIR: ./data/voxa-commons/results
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -43,8 +43,6 @@ jobs:
           from voxa_vision.api import app
           from voxa_vision.worker import run_worker_once
 
-          # Same public-domain interview as the local-media smoke test;
-          # this path must resolve and download it through the Commons API.
           commons_url = (
               "https://commons.wikimedia.org/wiki/"
               "File:HelenHillInterview.theora.ogv"
