@@ -38,7 +38,7 @@ export VOXA_VISION_MODEL=microsoft/Florence-2-base-ft
 uvicorn voxa_vision.api:app --reload
 ```
 
-Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. Select a media file and language; Voxa uploads it, polls the job status, and exposes the evidence JSON download when processing completes. If `VOXA_VISION_API_KEY` is set, enter that key in the interface; it is held only in the page and sent in request headers. In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
+Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. You can create a research session, attach existing job IDs, and view the session's completed clips and pending jobs. When a session is active, new uploads are automatically attached to it. Each clip remains an independent evidence source; session grouping does not perform cross-video identity matching. Select a media file and language; Voxa uploads it, polls the job status, and exposes the evidence JSON download when processing completes. If `VOXA_VISION_API_KEY` is set, enter that key in the interface; it is held only in the page and sent in request headers. In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
 
 ## Run with Docker
 
@@ -68,6 +68,7 @@ Do not expose port 8000 directly to the public internet. For remote access, put 
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including analysis results when completed.
 - `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits, including bounded context windows around visual-change anchors and structured, modality-separated scene-evidence summaries.
 - `GET /v1/jobs/{job_id}/evidence/download` returns the same handoff as a UTF-8 JSON file attachment (`voxa-evidence-<job_id>.json`) for saving or sharing.
+- `POST /v1/sessions` creates a multi-video research session; `POST /v1/sessions/{session_id}/jobs/{job_id}` attaches an existing job; `GET /v1/sessions/{session_id}/evidence` returns completed clip evidence and separately lists pending jobs.
 
 The default upload limit is 500 MiB. Configure it with `VOXA_MAX_UPLOAD_BYTES`; upload and result directories can be changed with `VOXA_UPLOAD_DIR` and `VOXA_RESULT_DIR`.
 
