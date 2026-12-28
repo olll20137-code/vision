@@ -91,3 +91,6 @@ def test_browser_interface_is_served():
     assert "Upload and analyze" in response.text
     assert 'value="ru"' in response.text
     assert "/v1/jobs/" in response.text
+    assert "Retrying automatically" in response.text
+    assert "awaiting_media_access" in response.text
+    assert "metadata?.stage" in response.text
