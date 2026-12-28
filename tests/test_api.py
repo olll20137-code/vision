@@ -147,3 +147,53 @@ def test_list_research_sessions_endpoint(tmp_path, monkeypatch):
         "session-b", "session-a"
     ]
     assert response.json()["sessions"][0]["job_count"] == 0
+
+
+def test_read_job_frame_serves_only_frame_inside_job_result_dir(tmp_path, monkeypatch):
+    from voxa_vision import api
+    result_dir = tmp_path / "job-result"
+    result_dir.mkdir()
+    frame_path = result_dir / "frame_00000.jpg"
+    frame_path.write_bytes(b"fake-jpeg-frame")
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id,
+        "status": "completed",
+        "metadata": {
+            "result_dir": str(result_dir),
+            "result": {
+                "visual_analysis": {"frame_results": [
+                    {"status": "completed", "image_path": str(frame_path)},
+                ]},
+            },
+        },
+    })
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/frames/0")
+        missing = client.get("/v1/jobs/job-123/frames/1")
+    assert response.status_code == 200
+    assert response.content == b"fake-jpeg-frame"
+    assert response.headers["content-type"].startswith("image/jpeg")
+    assert missing.status_code == 404
+
+
+def test_read_job_frame_rejects_paths_outside_result_dir(tmp_path, monkeypatch):
+    from voxa_vision import api
+    result_dir = tmp_path / "job-result"
+    result_dir.mkdir()
+    outside_path = tmp_path / "outside.jpg"
+    outside_path.write_bytes(b"not-for-this-job")
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id,
+        "status": "completed",
+        "metadata": {
+            "result_dir": str(result_dir),
+            "result": {
+                "visual_analysis": {"frame_results": [
+                    {"status": "completed", "image_path": str(outside_path)},
+                ]},
+            },
+        },
+    })
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/frames/0")
+    assert response.status_code == 404
