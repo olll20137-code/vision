@@ -36,6 +36,26 @@ uvicorn voxa_vision.api:app --reload
 
 Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. Select a media file and language; Voxa uploads it, polls the job status, and exposes the evidence JSON download when processing completes. If `VOXA_VISION_API_KEY` is set, enter that key in the interface; it is held only in the page and sent in request headers. In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
 
+## Run with Docker
+
+Docker Compose runs the API and the background worker together in one container, with a persistent volume for the SQLite database and job data. This is the simplest deployment path when Docker is available on a computer or server; it does not make the service run on the phone by itself.
+
+Install Docker Engine with the Compose plugin (or Docker Desktop), then run:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and replace `VOXA_VISION_API_KEY` with a long random secret. Do not publish or commit the `.env` file. Then build and start Voxa:
+
+```bash
+docker compose up --build -d
+```
+
+Open `http://localhost:8000/` on the host, or use `http://<computer-LAN-address>:8000/` from a phone on the same trusted Wi-Fi network. Enter the API key in the browser page. To inspect startup logs, run `docker compose logs -f`; to stop the service, run `docker compose down`. Job data remains in the named Docker volume when the container is stopped or rebuilt. Back up that volume before removing it.
+
+Do not expose port 8000 directly to the public internet. For remote access, put Voxa behind HTTPS and a properly configured access gateway; the API key is an additional application check, not a replacement for transport security. Free notebook sessions and temporary tunnels can be useful for experiments but are not reliable always-on hosting.
+
 ## API
 
 - `GET /health`
