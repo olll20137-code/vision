@@ -114,3 +114,43 @@ def test_session_listing_counts_completed_and_pending_jobs(tmp_path, monkeypatch
     assert sessions[0]["job_count"] == 2
     assert sessions[0]["completed_count"] == 1
     assert sessions[0]["pending_count"] == 1
+
+
+def test_detach_job_from_session_preserves_original_job_and_allows_reattach(tmp_path, monkeypatch):
+    from voxa_vision.storage import (
+        attach_job_to_session,
+        create_research_session,
+        detach_job_from_session,
+        get_job,
+        get_research_session,
+    )
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "detach.sqlite3"))
+    initialize_database()
+    insert_job(_job("clip-preserved", "queued"))
+    create_research_session("session-detach", "Detach test", "2026-12-29T00:00:00+00:00")
+    assert attach_job_to_session("session-detach", "clip-preserved", "2026-12-29T00:00:01+00:00")
+    assert detach_job_from_session("session-detach", "clip-preserved")
+    assert not detach_job_from_session("session-detach", "clip-preserved")
+    assert get_research_session("session-detach")["jobs"] == []
+    assert get_job("clip-preserved")["status"] == "queued"
+    assert attach_job_to_session("session-detach", "clip-preserved", "2026-12-29T00:00:02+00:00")
+    assert [job["job_id"] for job in get_research_session("session-detach")["jobs"]] == ["clip-preserved"]
+
+
+def test_detach_session_job_api(tmp_path, monkeypatch):
+    from voxa_vision.storage import attach_job_to_session, create_research_session
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "detach-api.sqlite3"))
+    initialize_database()
+    insert_job(_job("clip-api", "queued"))
+    create_research_session("session-api", "API detach", "2026-12-29T00:00:00+00:00")
+    assert attach_job_to_session("session-api", "clip-api", "2026-12-29T00:00:01+00:00")
+    with TestClient(api.app) as client:
+        response = client.delete("/v1/sessions/session-api/jobs/clip-api")
+        missing = client.delete("/v1/sessions/session-api/jobs/clip-api")
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "detached"
+    assert missing.status_code == 404
+    from voxa_vision.storage import get_job
+    assert get_job("clip-api")["status"] == "queued"
