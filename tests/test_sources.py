@@ -6,6 +6,7 @@ from voxa_vision.sources import assess_video_url
 @pytest.mark.parametrize(
     ("url", "platform"),
     [
+        ("https://commons.wikimedia.org/wiki/File:Example_video.webm", "wikimedia_commons"),
         ("https://www.youtube.com/watch?v=abc123", "youtube"),
         ("https://youtu.be/abc123", "youtube"),
         ("https://www.tiktok.com/@creator/video/123", "tiktok"),
@@ -27,6 +28,7 @@ def test_supported_platforms_are_classified(url: str, platform: str) -> None:
         "http://127.0.0.1/admin",
         "http://localhost/video",
         "https://example.com/video",
+        "https://commons.wikimedia.org/wiki/Main_Page",
         "https://user:pass@youtube.com/watch?v=abc",
     ],
 )
