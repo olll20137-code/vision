@@ -17,6 +17,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
     limitations = [
         "Temporal links indicate timing only; they do not prove semantic relevance or causation.",
         "Sampled-frame observations do not establish continuous action or events between frames.",
+        "Candidate scene cuts are frame-difference threshold crossings, not semantic event labels.",
         "Object tracking across sampled frames is heuristic; missed detections do not prove an object left the scene.",
         "Speaker labels are recording-local and do not identify real-world people.",
         "Pitch, RMS, pauses, and speech-rate measurements are acoustic features, not reliable emotion or intent labels.",
@@ -49,6 +50,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
             "prosody_features": analysis.get("prosody_features"),
             "visual_analysis": analysis.get("visual_analysis"),
             "visual_analysis_status": visual_status,
+            "scene_detection": analysis.get("scene_detection", {"status": "not_started", "events": []}),
             "visual_change_events": analysis.get("visual_change_events", []),
             "visual_object_sequences": analysis.get("visual_object_sequences", []),
             "evidence_timeline": analysis.get("evidence_timeline", []),
