@@ -15,7 +15,7 @@ from . import __version__
 from .models import CreateJobRequest, JobResponse
 from .evidence_package import build_evidence_package
 from .sources import assess_video_url
-from .storage import (attach_job_to_session, create_research_session, get_job, get_research_session, initialize_database, insert_job, utc_now)
+from .storage import (attach_job_to_session, create_research_session, get_job, get_research_session, initialize_database, list_research_sessions, insert_job, utc_now)
 from .web_ui import INDEX_HTML
 
 
@@ -226,6 +226,15 @@ async def download_job_evidence(job_id: str) -> Response:
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.get(
+    "/v1/sessions",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_research_sessions() -> dict:
+    """List saved research sessions and their processing counts."""
+    return {"sessions": list_research_sessions()}
 
 
 @app.post(
