@@ -49,3 +49,34 @@ def test_public_result_sanitizes_all_nested_frame_paths():
     assert public["visual_analysis"]["frame_results"][0]["image_path"] == "frame_00001.jpg"
     assert public["subtitle_tracks"][0]["path"] == "captions.srt"
     assert "/srv/voxa" not in str(public)
+
+
+def test_download_evidence_returns_utf8_json_attachment(monkeypatch):
+    from voxa_vision import api
+
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id,
+        "status": "completed",
+        "source_url": "uploaded://sample.mp4",
+        "platform": "upload",
+        "metadata": {
+            "language": "ru",
+            "result": {
+                "status": "completed",
+                "language": "ru",
+                "transcript": {"text": "Привет", "segments": []},
+                "visual_analysis_status": "not_started",
+            },
+        },
+    })
+
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/evidence/download")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="voxa-evidence-job-123.json"'
+    )
+    assert response.json()["evidence"]["transcript"]["text"] == "Привет"
+    assert "not visually inspected" in response.text
