@@ -35,3 +35,15 @@ def test_supported_platforms_are_classified(url: str, platform: str) -> None:
 def test_unsafe_or_unsupported_urls_are_rejected(url: str) -> None:
     with pytest.raises(ValueError):
         assess_video_url(url)
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://commons.wikimedia.org/wiki/File:Example.webm",
+        "https://subdomain.commons.wikimedia.org/wiki/File:Example.webm",
+        "https://commons.wikimedia.org/wiki/Category:Videos",
+    ],
+)
+def test_commons_requires_official_https_file_page(url: str) -> None:
+    with pytest.raises(ValueError):
+        assess_video_url(url)
