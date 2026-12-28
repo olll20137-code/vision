@@ -14,10 +14,10 @@ _TEXT_SUBTITLE_CODECS = {
     "ass", "ssa", "subrip", "srt", "webvtt", "mov_text", "text",
 }
 _TIMESTAMP = re.compile(
-    r"^(?P<sh>\\d{1,}):(?P<sm>\\d{2}):(?P<ss>\\d{2})[,.](?P<sms>\\d{3})"
-    r"\\s*-->\\s*"
-    r"(?P<eh>\\d{1,}):(?P<em>\\d{2}):(?P<es>\\d{2})[,.](?P<ems>\\d{3})"
-    r"(?:\\s+.*)?$"
+    r"^(?P<sh>\d{1,}):(?P<sm>\d{2}):(?P<ss>\d{2})[,.](?P<sms>\d{3})"
+    r"\s*-->\s*"
+    r"(?P<eh>\d{1,}):(?P<em>\d{2}):(?P<es>\d{2})[,.](?P<ems>\d{3})"
+    r"(?:\s+.*)?$"
 )
 
 
@@ -53,10 +53,10 @@ def parse_srt(content: str) -> tuple[SubtitleSegment, ...]:
     Handles UTF-8 BOM, CRLF, multiline cue text, and optional cue numbering.
     Malformed or empty cues are skipped; valid cues retain source order.
     """
-    normalized = content.lstrip("\\ufeff").replace("\\r\\n", "\\n").replace("\\r", "\\n")
+    normalized = content.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     segments: list[SubtitleSegment] = []
-    for block in re.split(r"\\n\\s*\\n", normalized.strip()):
-        lines = [line.strip("\\ufeff") for line in block.split("\\n")]
+    for block in re.split(r"\n\s*\n", normalized.strip()):
+        lines = [line.strip("\ufeff") for line in block.split("\n")]
         timestamp_position = next(
             (i for i, line in enumerate(lines) if _TIMESTAMP.match(line.strip())),
             None,
@@ -71,7 +71,7 @@ def parse_srt(content: str) -> tuple[SubtitleSegment, ...]:
             end = _timestamp_seconds(match, "e")
         except ValueError:
             continue
-        cue_text = "\\n".join(line.rstrip() for line in lines[timestamp_position + 1:]).strip()
+        cue_text = "\n".join(line.rstrip() for line in lines[timestamp_position + 1:]).strip()
         if not cue_text or end < start:
             continue
         segments.append(SubtitleSegment(
