@@ -316,7 +316,7 @@ async def read_session_evidence(session_id: str) -> dict:
 )
 async def download_session_evidence(session_id: str) -> Response:
     """Download the complete research-session handoff as UTF-8 JSON."""
-    package = await read_session_evidence(session_id)
+    package = read_session_evidence(session_id)
     safe_session_id = "".join(
         char for char in session_id if char.isalnum() or char in "-_"
     )
