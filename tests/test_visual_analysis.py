@@ -16,3 +16,10 @@ def test_visual_analysis_reports_no_frames_even_when_model_is_configured(monkeyp
     assert result.status == "not_started"
     assert result.model == "microsoft/Florence-2-base-ft"
     assert "No extracted frames" in result.error
+
+def test_visual_analysis_rejects_unapproved_remote_code_model(monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_MODEL", "someone/unknown-model")
+    result = analyze_frames([{"timestamp_seconds": 0.0, "path": "unused.jpg"}])
+    assert result.status == "failed"
+    assert result.frames_analyzed == 0
+    assert "Unapproved model ID" in result.error
