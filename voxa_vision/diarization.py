@@ -76,7 +76,7 @@ def diarize_audio(
     """Run local NeMo-Speech.cpp diarization, returning honest availability states."""
     cli = executable or os.getenv("VOXA_DIARIZATION_EXECUTABLE", "nemo-speech")
     resolved_cli = shutil.which(cli)
-    selected_model = model or os.getenv("VOXA_DIARIZATION_MODEL")
+    selected_model = model or os.getenv("VOXA_DIARIZATION_MODEL", "nvidia/Nemotron-3-Diarization")
     if resolved_cli is None:
         return DiarizationResult(
             status="unavailable", backend="nemo_speech_cpp",
