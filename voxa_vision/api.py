@@ -281,6 +281,25 @@ async def read_session_evidence(session_id: str) -> dict:
             "evidence": package["evidence"],
             "limitations": package["limitations"],
         })
+
+@app.get(
+    "/v1/sessions/{session_id}/evidence/download",
+    dependencies=[Depends(verify_api_key)],
+)
+async def download_session_evidence(session_id: str) -> Response:
+    """Download the complete research-session handoff as UTF-8 JSON."""
+    package = await read_session_evidence(session_id)
+    safe_session_id = "".join(
+        char for char in session_id if char.isalnum() or char in "-_"
+    )
+    filename = f"voxa-session-{safe_session_id or 'session'}.json"
+    payload = json.dumps(package, ensure_ascii=False, indent=2) + "\n"
+    return Response(
+        content=payload.encode("utf-8"),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
     return {
         "package_type": "voxa_vision_research_session",
         "schema_version": "1.0",
