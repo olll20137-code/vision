@@ -13,6 +13,7 @@ from .storage import get_job, insert_job, utc_now
 
 SUPPORTED_LANGUAGES = {"en", "ru", "th"}
 import os
+from pathlib import Path
 _ALLOWED_HOSTS = [item.strip() for item in os.getenv("VOXA_MCP_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*,testserver").split(",") if item.strip()]
 mcp = FastMCP("Voxa Vision", streamable_http_path="/mcp", transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=_ALLOWED_HOSTS, allowed_origins=[]))
 
@@ -64,6 +65,7 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
         "metadata": {
             "stage": "queued" if can_acquire else "source_assessment",
             "language": language,
+            **({"result_dir": str(Path(os.getenv("VOXA_RESULT_DIR", "./data/results")) / job_id)} if can_acquire else {}),
             **({"media_acquisition": "wikimedia_commons_api" if source.platform == "wikimedia_commons" else "direct_https_url"} if can_acquire else {}),
         },
     }
