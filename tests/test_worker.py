@@ -53,3 +53,37 @@ def test_worker_processes_commons_job_end_to_end_with_mocked_media(tmp_path, mon
         assert any("not visually inspected" in item for item in evidence["limitations"])
 
     assert not list((tmp_path / "uploads").glob("*"))
+
+def test_worker_processes_direct_media_job_end_to_end_with_mocked_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("VOXA_UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
+
+    def fake_download(url, destination, *, max_bytes, timeout=30.0):
+        assert url == "https://cdn.example.net/clip.mp4"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"direct media bytes")
+        return destination, len(b"direct media bytes")
+
+    def fake_analyze(media_path, output_dir, *, language):
+        assert media_path.read_bytes() == b"direct media bytes"
+        assert language == "th"
+        return {"status": "completed", "language": language, "transcript": {"text": "สวัสดี", "segments": []}}
+
+    monkeypatch.setattr(worker, "download_direct_media", fake_download)
+    monkeypatch.setattr(worker, "analyze_local_media", fake_analyze)
+
+    with TestClient(api.app) as client:
+        submitted = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/clip.mp4", "language": "th"},
+        )
+        assert submitted.status_code == 202, submitted.text
+        job_id = submitted.json()["job_id"]
+        assert worker.run_worker_once() is True
+        completed = client.get(f"/v1/jobs/{job_id}")
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "completed"
+        assert completed.json()["metadata"]["result"]["transcript"]["text"] == "สวัสดี"
+
+    assert not list((tmp_path / "uploads").glob("*"))
