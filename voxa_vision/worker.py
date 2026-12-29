@@ -2,15 +2,137 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import urllib.error
+import urllib.request
 import shutil
 import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 from .acquisition import download_commons_media, download_direct_media
+from .evidence_package import build_evidence_package
 from .analysis import analyze_local_media
 from .storage import claim_next_job, initialize_database, recover_interrupted_jobs, update_job
+
+
+def _strip_local_paths(value):
+    """Remove local filesystem references before exporting results to D1."""
+    if isinstance(value, dict):
+        return {
+            key: _strip_local_paths(item)
+            for key, item in value.items()
+            if key not in {"path", "result_dir", "media_path"}
+            and not key.endswith("_path")
+        }
+    if isinstance(value, list):
+        return [_strip_local_paths(item) for item in value]
+    return value
+
+
+def _split_utf8(text: str, max_bytes: int = 150_000) -> list[str]:
+    """Split JSON text without breaking UTF-8 characters or D1 row limits."""
+    chunks: list[str] = []
+    current: list[str] = []
+    current_bytes = 0
+    for char in text:
+        char_bytes = len(char.encode("utf-8"))
+        if current and current_bytes + char_bytes > max_bytes:
+            chunks.append("".join(current))
+            current = []
+            current_bytes = 0
+        current.append(char)
+        current_bytes += char_bytes
+    if current:
+        chunks.append("".join(current))
+    return chunks or ["{}"]
+
+
+def _post_d1_json(url: str, api_key: str, payload: dict) -> dict:
+    """POST one authenticated JSON request to the Cloudflare D1 gateway."""
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        body = response.read()
+        if response.status >= 300:
+            raise RuntimeError(f"D1 gateway returned HTTP {response.status}")
+    result = json.loads(body.decode("utf-8"))
+    if not isinstance(result, dict) or result.get("ok") is False or result.get("error"):
+        raise RuntimeError(f"D1 gateway rejected the request: {result}")
+    return result
+
+
+def _sync_result_to_cloudflare(job: dict, result: dict, language: str) -> dict:
+    """Store only the portable final evidence package in Cloudflare D1."""
+    base_url = os.getenv("VOXA_D1_API_URL", "").rstrip("/")
+    api_key = os.getenv("VOXA_D1_API_KEY", "")
+    if not base_url or not api_key:
+        return {"status": "not_configured"}
+
+    try:
+        package = build_evidence_package({
+            "job_id": job["job_id"],
+            "source_url": job.get("source_url"),
+            "platform": job.get("platform"),
+            "metadata": {"language": language, "result": result},
+        })
+        package = _strip_local_paths(package)
+        serialized = json.dumps(package, ensure_ascii=False, separators=(",", ":"))
+        chunks = _split_utf8(serialized)
+
+        transcript = result.get("transcript") or {}
+        transcript_segments = transcript.get("segments", []) if isinstance(transcript, dict) else []
+        timeline = package.get("evidence", {}).get("evidence_timeline", [])
+        duration = result.get("duration_seconds")
+        summary = (
+            f"Duration: {duration}s; transcript segments: {len(transcript_segments)}; "
+            f"evidence timeline items: {len(timeline) if isinstance(timeline, list) else 0}"
+        )
+        _post_d1_json(
+            base_url + "/v1/analyses",
+            api_key,
+            {
+                "analysis_id": job["job_id"],
+                "voxa_job_id": job["job_id"],
+                "language": language,
+                "summary": summary,
+                "result": {
+                    "package_type": package.get("package_type"),
+                    "schema_version": package.get("schema_version"),
+                    "duration_seconds": duration,
+                    "payload_chunks": len(chunks),
+                },
+            },
+        )
+
+        for index, chunk in enumerate(chunks):
+            _post_d1_json(
+                base_url + "/v1/analyses/" + job["job_id"] + "/chunks",
+                api_key,
+                {
+                    "chunk_index": index,
+                    "chunk_count": len(chunks),
+                    "content": chunk,
+                },
+            )
+        return {
+            "status": "synced",
+            "analysis_id": job["job_id"],
+            "payload_chunks": len(chunks),
+            "payload_bytes": len(serialized.encode("utf-8")),
+        }
+    except Exception as exc:
+        return {"status": "failed", "error": str(exc)[:500]}
 
 
 def run_worker_once() -> bool:
@@ -53,10 +175,18 @@ def run_worker_once() -> bool:
             Path(metadata["result_dir"]),
             language=language,
         )
+        d1_sync = _sync_result_to_cloudflare(job, result, language)
+        if d1_sync.get("status") == "failed":
+            print(f"Cloudflare D1 sync failed for job {job['job_id']}: {d1_sync.get('error', 'unknown error')}", flush=True)
         update_job(
             job["job_id"],
             status="completed",
-            metadata={"stage": "completed", "language": language, "result": result},
+            metadata={
+                "stage": "completed",
+                "language": language,
+                "result": result,
+                "cloudflare_d1": d1_sync,
+            },
         )
     except Exception as exc:
         update_job(
