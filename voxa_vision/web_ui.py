@@ -70,6 +70,8 @@ small{opacity:.75}
 <label for="moment-radius">Context radius (seconds, maximum 60)</label>
 <input id="moment-radius" type="number" min="0" max="60" step="0.5" value="5">
 <button id="inspect-moment" type="button">Inspect this moment</button>
+<button id="find-moments" type="button">Find detected moments</button>
+<div id="moment-navigation" aria-live="polite"></div>
 <button id="load-more-moment" type="button" hidden>Load more evidence</button>
 <pre id="moment-result" aria-live="polite"></pre>
 </section>
@@ -143,6 +145,42 @@ async function loadMomentEvidence(offset,append){
 }
 inspectMomentButton.addEventListener("click",()=>loadMomentEvidence(0,false));
 loadMoreMomentButton.addEventListener("click",()=>loadMomentEvidence(momentOffset,true));
+const findMomentsButton=document.getElementById("find-moments");
+const momentNavigation=document.getElementById("moment-navigation");
+findMomentsButton.addEventListener("click",async()=>{
+  const jobId=momentJobInput.value.trim();
+  if(!jobId){momentNavigation.textContent="Enter a completed job ID.";return;}
+  findMomentsButton.disabled=true;momentNavigation.textContent="Finding candidate moments…";
+  try{
+    const data=await requestJson("/v1/jobs/"+encodeURIComponent(jobId)+"/moments");
+    momentNavigation.replaceChildren();
+    const heading=document.createElement("p");
+    heading.textContent=data.moment_count+" candidate moment window(s) in this clip.";
+    momentNavigation.append(heading);
+    if(!data.moments.length){
+      const empty=document.createElement("p");empty.textContent="No sampled visual changes or candidate scene cuts were detected. You can still inspect any timestamp manually.";momentNavigation.append(empty);
+    }
+    for(const moment of data.moments){
+      const card=document.createElement("section");
+      const label=document.createElement("p");
+      const start=Number(moment.start_seconds),end=Number(moment.end_seconds);
+      label.textContent=start.toFixed(2)+"–"+end.toFixed(2)+" s | "+moment.evidence_count+" evidence record(s) | "+moment.anchor_count+" anchor(s) | captions "+moment.visual_caption_count+" | objects "+moment.object_detection_count+" | speech "+moment.transcript_count+" | subtitles "+moment.subtitle_count;
+      const inspect=document.createElement("button");
+      inspect.type="button";inspect.textContent="Inspect this region";
+      inspect.addEventListener("click",()=>{
+        momentTimeInput.value=String(moment.anchors.length?moment.anchors[0].timestamp_seconds:(start+end)/2);
+        loadMomentEvidence(0,false);
+      });
+      card.append(label,inspect);
+      if(moment.truncated){
+        const warning=document.createElement("p");warning.textContent="Moment list truncated; "+moment.omitted_window_count+" additional window(s) omitted.";card.append(warning);
+      }
+      momentNavigation.append(card);
+    }
+    const limits=document.createElement("p");limits.textContent=data.interpretation_limit;momentNavigation.append(limits);
+  }catch(error){momentNavigation.textContent=error.message;}
+  finally{findMomentsButton.disabled=false;}
+});
 
 const sessionTitle=document.getElementById("session-title");
 const savedSessions=document.getElementById("saved-sessions");
