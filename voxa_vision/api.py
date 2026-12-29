@@ -127,7 +127,7 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     job_id = str(uuid4())
-    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube"}
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"}
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
@@ -141,6 +141,8 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
                 if source.platform == "wikimedia_commons"
                 else "Public YouTube URL accepted for single-video retrieval; platform access will be verified by the worker."
                 if source.platform == "youtube"
+                else "TikTok URL accepted for retrieval through the configured private Cobalt instance; access and media availability will be verified by the worker."
+                if source.platform == "tiktok"
                 else "Direct HTTPS media URL accepted for guarded retrieval; media bytes are not yet verified."
             )
             if can_acquire else source.explanation
@@ -156,6 +158,8 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
                     if source.platform == "wikimedia_commons"
                     else "yt_dlp_public_video"
                     if source.platform == "youtube"
+                    else "cobalt_tiktok_api"
+                    if source.platform == "tiktok"
                     else "direct_https_url"
                 )} if can_acquire else {}),
         },
