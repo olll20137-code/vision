@@ -1,19 +1,19 @@
 """Small dependency-free browser interface for local Voxa instances."""
 
 INDEX_HTML = r"""<!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voxa Vision</title>
 <style>
-:root{color-scheme:light dark;font:16px system-ui,sans-serif}
+ :root{color-scheme:light dark;font:16px system-ui,sans-serif}
 body{max-width:760px;margin:0 auto;padding:24px;line-height:1.5}
 main{border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:16px;padding:22px}
 h1{margin-top:0}label{display:block;margin:14px 0 5px;font-weight:600}
 input,select,button{font:inherit;padding:10px;border-radius:8px;max-width:100%}
 input[type=file]{width:100%;box-sizing:border-box}
-input[type=password],input[type=url]{width:100%;box-sizing:border-box}
+input[type=password],input[type=text],input[type=url]{width:100%;box-sizing:border-box}.intro{margin-bottom:22px}.hint{display:block;margin:5px 0 12px;line-height:1.4}.key-row{display:flex;gap:8px;align-items:stretch}.key-row input{min-width:0;flex:1}.key-row button{margin:0;white-space:nowrap}.secondary{border:1px solid color-mix(in srgb,CanvasText 25%,transparent);background:transparent}.key-row button:focus-visible,input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 button{margin-top:18px;cursor:pointer}
 #status{white-space:pre-wrap;margin-top:20px;padding:12px;border-radius:8px;background:color-mix(in srgb,CanvasText 7%,Canvas)}
 a{display:inline-block;margin-top:12px}
@@ -23,17 +23,20 @@ small{opacity:.75}
 <body>
 <main>
 <h1>Voxa Vision</h1>
-<p>Upload a media file or submit a supported video URL. Choose the spoken language to start the analysis job.</p>
+<p class="intro">Здесь можно отправить видео на анализ. Выбери <strong>один</strong> способ: вставь ссылку на видео или прикрепи файл. Одновременно заполнять оба поля не нужно.</p>
 <form id="job-form">
-<label for="media-url">Video URL (optional when uploading a file)</label>
-<input id="media-url" type="url" placeholder="https://…">
-<label for="file">Media file (optional when submitting a URL)</label>
+<label for="media-url">Ссылка на видео</label>
+<input id="media-url" type="url" placeholder="Вставь ссылку, например https://…">
+<small class="hint">Используй прямую ссылку на поддерживаемый видеофайл. Ссылки на YouTube и другие платформы могут быть недоступны для автоматической обработки.</small>
+<label for="file">Или выбери видеофайл с устройства</label>
 <input id="file" name="file" type="file" accept="video/*,audio/*">
-<label for="language">Spoken language</label>
-<select id="language" name="language"><option value="en">English</option><option value="ru">Русский</option><option value="th">ไทย</option></select>
-<label for="api-key">API key <small>(only needed when the server has authentication enabled)</small></label>
-<input id="api-key" type="password" autocomplete="off" placeholder="Optional API key">
-<button id="submit" type="submit">Submit and analyze</button>
+<label for="language">Язык речи в видео</label>
+<select id="language" name="language"><option value="ru">Русский</option><option value="en">Английский</option><option value="th">Тайский</option></select>
+<small class="hint">Выбери язык, на котором говорят в ролике. Это помогает точнее распознать речь.</small>
+<label for="api-key">Ключ доступа к Voxa</label>
+<div class="key-row"><input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Вставь VOXA_VISION_API_KEY"><button id="toggle-api-key" class="secondary" type="button" aria-controls="api-key" aria-pressed="false">Показать</button></div>
+<small class="hint">Вставь значение переменной <strong>VOXA_VISION_API_KEY</strong> из Render → Environment. Не используй VOXA_MCP_API_KEY. Ключ не отправляй в чат и никому не показывай.</small>
+<button id="submit" type="submit">Отправить видео на анализ</button>
 </form>
 <section id="research-session">
 <h2>Research session</h2>
@@ -84,6 +87,13 @@ const statusBox=document.getElementById("status");
 const downloadBox=document.getElementById("download");
 const submitButton=document.getElementById("submit");
 const keyInput=document.getElementById("api-key");
+const toggleApiKeyButton=document.getElementById("toggle-api-key");
+toggleApiKeyButton.addEventListener("click",()=>{
+  const showing=keyInput.type==="text";
+  keyInput.type=showing?"password":"text";
+  toggleApiKeyButton.textContent=showing?"Показать":"Скрыть";
+  toggleApiKeyButton.setAttribute("aria-pressed",String(!showing));
+});
 const momentJobInput=document.getElementById("moment-job-id");
 const momentTimeInput=document.getElementById("moment-time");
 const momentRadiusInput=document.getElementById("moment-radius");
