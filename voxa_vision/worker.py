@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .acquisition import download_commons_media
+from .acquisition import download_commons_media, download_direct_media
 from .analysis import analyze_local_media
 from .storage import claim_next_job, initialize_database, recover_interrupted_jobs, update_job
 
@@ -29,6 +29,16 @@ def run_worker_once() -> bool:
                 suffix = ".media"
             media_path = upload_root / f"{job['job_id']}{suffix}"
             _, downloaded_bytes = download_commons_media(
+                job["source_url"],
+                media_path,
+                max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
+            )
+            metadata["upload_bytes"] = downloaded_bytes
+        if media_path is None and job["platform"] == "direct_media":
+            upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
+            suffix = Path(urlparse(job["source_url"]).path).suffix.lower()
+            media_path = upload_root / f"{job['job_id']}{suffix}"
+            _, downloaded_bytes = download_direct_media(
                 job["source_url"],
                 media_path,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
