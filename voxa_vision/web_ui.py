@@ -70,6 +70,7 @@ small{opacity:.75}
 <label for="moment-radius">Context radius (seconds, maximum 60)</label>
 <input id="moment-radius" type="number" min="0" max="60" step="0.5" value="5">
 <button id="inspect-moment" type="button">Inspect this moment</button>
+<button id="load-more-moment" type="button" hidden>Load more evidence</button>
 <pre id="moment-result" aria-live="polite"></pre>
 </section>
 </main>
@@ -84,59 +85,64 @@ const momentTimeInput=document.getElementById("moment-time");
 const momentRadiusInput=document.getElementById("moment-radius");
 const inspectMomentButton=document.getElementById("inspect-moment");
 const momentResult=document.getElementById("moment-result");
-inspectMomentButton.addEventListener("click",async()=>{
+let momentOffset=0;
+let momentQuery=null;
+const loadMoreMomentButton=document.getElementById("load-more-moment");
+async function loadMomentEvidence(offset,append){
   const jobId=momentJobInput.value.trim();
   const atText=momentTimeInput.value.trim();
   const radiusText=momentRadiusInput.value.trim();
-  const at=Number(atText);
-  const radius=Number(radiusText);
+  const at=Number(atText),radius=Number(radiusText);
   if(!jobId){momentResult.textContent="Enter a completed job ID.";return;}
   if(!atText||!radiusText||!Number.isFinite(at)||at<0||!Number.isFinite(radius)||radius<0||radius>60){
     momentResult.textContent="Timestamp must be non-negative and radius must be between 0 and 60 seconds.";return;
   }
-  inspectMomentButton.disabled=true;
-  momentResult.textContent="Retrieving timestamped evidence…";
+  inspectMomentButton.disabled=true;loadMoreMomentButton.disabled=true;
+  if(!append){
+    momentQuery={jobId,at,radius};momentOffset=0;
+    for(const url of framePreviewUrls)URL.revokeObjectURL(url);
+    framePreviewUrls.length=0;momentResult.replaceChildren();
+  }
   try{
-    const data=await requestJson("/v1/jobs/"+encodeURIComponent(jobId)+"/context?at_seconds="+encodeURIComponent(at)+"&radius_seconds="+encodeURIComponent(radius));
-    momentResult.replaceChildren();
-    const summary=document.createElement("p");
-    summary.textContent=data.evidence_count+" evidence record(s) from "+data.range_seconds.start.toFixed(2)+"–"+data.range_seconds.end.toFixed(2)+" seconds.";
-    momentResult.append(summary);
+    const data=await requestJson("/v1/jobs/"+encodeURIComponent(jobId)+"/context?at_seconds="+encodeURIComponent(at)+"&radius_seconds="+encodeURIComponent(radius)+"&offset="+offset+"&limit=500");
+    if(!append){
+      const summary=document.createElement("p");
+      summary.textContent=data.evidence_count+" total evidence record(s) from "+data.range_seconds.start.toFixed(2)+"–"+data.range_seconds.end.toFixed(2)+" seconds.";
+      momentResult.append(summary);
+    }
     if(data.evidence.length){
-      const list=document.createElement("ol");
+      let list=momentResult.querySelector("ol");
+      if(!list){list=document.createElement("ol");momentResult.append(list);}
       for(const record of data.evidence){
-        const item=document.createElement("li");
-        const content=record.content||{};
-        const detail=typeof content.text==="string"?content.text:
-          (typeof content.caption==="string"?content.caption:JSON.stringify(content));
+        const item=document.createElement("li"),content=record.content||{};
+        const detail=typeof content.text==="string"?content.text:(typeof content.caption==="string"?content.caption:JSON.stringify(content));
         item.textContent=record.timestamp_seconds.toFixed(2)+"–"+record.end_seconds.toFixed(2)+" s | "+record.modality+" | "+record.evidence_type+" | "+detail;
         list.append(item);
       }
-      momentResult.append(list);
-    }else{
+    }else if(!append){
       const empty=document.createElement("p");empty.textContent="No evidence records overlap this time window.";momentResult.append(empty);
     }
     for(const frame of data.source_frames){
-      const figure=document.createElement("figure");
-      const image=document.createElement("img");
-      image.alt="Source frame "+frame.frame_index+" from "+jobId;
-      image.loading="lazy";image.style.maxWidth="100%";image.style.height="auto";
-      const caption=document.createElement("figcaption");
-      caption.textContent="Source frame "+frame.frame_index;
-      figure.append(image,caption);momentResult.append(figure);
+      const figure=document.createElement("figure"),img=document.createElement("img"),caption=document.createElement("figcaption");
+      img.alt="Source frame "+frame.frame_index+" from "+jobId;img.loading="lazy";img.style.maxWidth="100%";img.style.height="auto";
+      caption.textContent="Source frame "+frame.frame_index;figure.append(img,caption);momentResult.append(figure);
       try{
         const response=await fetch(frame.endpoint,{headers:headers()});
         if(!response.ok)throw new Error("Frame unavailable ("+response.status+")");
-        const url=URL.createObjectURL(await response.blob());
-        framePreviewUrls.push(url);image.src=url;
+        const url=URL.createObjectURL(await response.blob());framePreviewUrls.push(url);img.src=url;
       }catch(error){caption.textContent+=" — "+error.message;}
     }
-    const limits=document.createElement("p");
-    limits.textContent=data.interpretation_limit;
-    momentResult.append(limits);
-  }catch(error){momentResult.textContent=error.message;}
-  finally{inspectMomentButton.disabled=false;}
-});
+    momentOffset=offset+data.returned_count;
+    loadMoreMomentButton.hidden=!data.has_more;
+    if(!append){
+      const limits=document.createElement("p");limits.textContent=data.interpretation_limit;momentResult.append(limits);
+    }
+    if(data.has_more)loadMoreMomentButton.textContent="Load more evidence ("+momentOffset+" of "+data.evidence_count+")";
+  }catch(error){if(!append)momentResult.textContent=error.message;else{const note=document.createElement("p");note.textContent=error.message;momentResult.append(note);}}
+  finally{inspectMomentButton.disabled=false;loadMoreMomentButton.disabled=false;}
+}
+inspectMomentButton.addEventListener("click",()=>loadMomentEvidence(0,false));
+loadMoreMomentButton.addEventListener("click",()=>loadMomentEvidence(momentOffset,true));
 
 const sessionTitle=document.getElementById("session-title");
 const savedSessions=document.getElementById("saved-sessions");
