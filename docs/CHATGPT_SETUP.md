@@ -1,40 +1,43 @@
 # Connect Voxa Vision to ChatGPT
 
-This guide configures a custom GPT Action so a user can send a supported media URL in ChatGPT, have Voxa process it, and receive the evidence package for analysis.
+## Intended user experience
 
-## What this integration does
+The target workflow is: the user sends a video URL in ChatGPT; a connected Voxa integration submits it to the Voxa backend; Voxa acquires and analyzes accessible media; ChatGPT retrieves the timestamped evidence package and performs the requested interpretation.
 
-ChatGPT calls the Voxa API to submit a URL, checks the job state, and retrieves the evidence package after completion. Voxa performs media acquisition and processing; ChatGPT interprets the returned evidence.
+## Current ChatGPT integration route
 
-Current URL acquisition is deliberately limited:
-- Wikimedia Commons File pages and direct HTTPS audio/video file URLs with recognized media extensions can be queued for acquisition.
-- YouTube, TikTok, Instagram, X, Twitch, and other recognized platform-page URLs may be classified, but classification is not media access. If Voxa returns `awaiting_media_access`, ChatGPT must not claim that the video was downloaded or analyzed.
-- For unsupported page URLs, the media file must be supplied through a separate upload path until a permitted platform-specific acquisition adapter is implemented.
+Do not configure a new Custom GPT Action for this project. OpenAI has retired Custom GPTs on the standard schedule effective December 11, 2026. The current integration work must use the supported plugin/app connection workflow available in ChatGPT.
 
-## Deployment prerequisites
+The Plugin Creator connection is required to continue creating the ChatGPT-side integration. Once connected, use it to build a Voxa plugin that exposes only the operations needed for this workflow:
+- submit a media URL and language;
+- read a job's status;
+- retrieve a completed evidence package.
 
-Voxa must be running continuously on a machine or server reachable by ChatGPT over public HTTPS. A local address such as `localhost`, a phone-only address, or a private Wi-Fi address cannot be used by a remote GPT Action.
+The plugin must not expose arbitrary filesystem access, raw server administration, or unrestricted outbound URL fetching.
 
-Do not expose port 8000 directly to the public internet. Put the service behind an HTTPS reverse proxy or access gateway, and configure a strong `VOXA_VISION_API_KEY`. Keep the database and media directory on persistent storage. The API key is sent in the `x-api-key` header.
+## Voxa backend prerequisites
+
+Voxa must run continuously on a machine or server reachable by ChatGPT over public HTTPS. A local address such as `localhost`, a phone-only address, or a private Wi-Fi address cannot be used by a remote ChatGPT integration.
+
+Do not expose port 8000 directly to the public internet. Put the service behind an HTTPS reverse proxy or access gateway, configure a strong `VOXA_VISION_API_KEY`, and keep the database and media directory on persistent storage. The API authenticates protected endpoints with the `x-api-key` header.
 
 The Docker deployment starts the API and worker together. The worker must remain running for queued jobs to complete. See the main README for Docker instructions.
 
-## Configure the GPT Action
+## Media-source limitations
 
-1. Create or edit a custom GPT in the ChatGPT GPT editor.
-2. Open its Actions configuration and add an action by importing `openapi/chatgpt-actions.yaml` from this repository.
-3. Replace the placeholder server URL `https://YOUR_PUBLIC_VOXA_HOST` with the exact public HTTPS origin of the deployed Voxa service. Do not include a trailing API path.
-4. Configure API-key authentication as a custom header named `x-api-key`, and enter the same secret configured as `VOXA_VISION_API_KEY` on the server.
-5. Save the action and run a test with a short, publicly accessible direct media URL.
+Current URL acquisition is deliberately limited:
+- Wikimedia Commons File pages and direct HTTPS audio/video file URLs with recognized media extensions can be queued for acquisition.
+- YouTube, TikTok, Instagram, X, Twitch, and other recognized platform-page URLs may be classified, but classification is not media access. If Voxa returns `awaiting_media_access`, the integration must not claim that the video was downloaded or analyzed.
+- Until a permitted platform-specific acquisition adapter exists, inaccessible page URLs require the user to provide an accessible direct media URL or upload the media through the Voxa interface.
 
-## Suggested GPT instructions
+## Required interaction behavior
 
-Use Voxa for video and audio URL analysis when the user provides a link and asks for analysis. First call `submitVideoForVoxaAnalysis` with the exact URL and the requested or clearly inferred language. Keep the returned job_id. Then call `getVoxaJobStatus` until the status is completed, failed, or awaiting_media_access. Do not claim completion while the job is queued or processing. If it is completed, call `getVoxaEvidencePackage` and analyze only the evidence returned by Voxa.
+After submitting a URL, preserve the returned `job_id` and check the job status. Do not claim processing is complete while the job is queued or processing. Retrieve evidence only after the status is completed. Report failed and awaiting-media-access states honestly.
 
-Preserve timestamps and distinguish ASR transcript, embedded subtitles, OCR text, visual model observations, speaker diarization, and acoustic features. Do not present temporal proximity as proof of semantic relation or causation. Do not infer real-world identity, emotion, intent, or continuous motion from the supplied features. State missing evidence and uncertainty. If status is failed, report the failure without inventing results. If status is awaiting_media_access, explain that Voxa could not retrieve the media from that page URL and ask the user to provide an accessible media file or a supported direct media URL.
+When analyzing the returned package, preserve timestamps and distinguish ASR transcript, embedded subtitles, OCR text, visual model observations, speaker diarization, and acoustic features. Do not present temporal proximity as proof of semantic relation or causation. Do not infer real-world identity, emotion, intent, or continuous motion from the supplied features. State missing evidence and uncertainty.
 
 ## First live test
 
-Use a short public MP4/WebM URL hosted over HTTPS, or a Wikimedia Commons File page. Confirm that the job reaches completed, then confirm that ChatGPT receives the evidence package and produces a timestamp-grounded analysis.
+Use a short public MP4/WebM URL hosted over HTTPS, or a Wikimedia Commons File page. Confirm that Voxa reaches completed, then confirm that the ChatGPT integration receives the evidence package and produces a timestamp-grounded analysis.
 
-A successful Action configuration does not itself provide hosting. The public HTTPS deployment and worker must be running first.
+A connected ChatGPT plugin does not itself provide hosting. Public HTTPS deployment and a running worker are required first.
