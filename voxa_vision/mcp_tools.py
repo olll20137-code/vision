@@ -68,7 +68,7 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
             "stage": "queued" if can_acquire else "source_assessment",
             "language": language,
             **({"result_dir": str(Path(os.getenv("VOXA_RESULT_DIR", "./data/results")) / job_id)} if can_acquire else {}),
-            **({"media_acquisition": "wikimedia_commons_api" if source.platform == "wikimedia_commons" else "direct_https_url"} if can_acquire else {}),
+            **({"media_acquisition": "wikimedia_commons_api" if source.platform == "wikimedia_commons" else "yt_dlp_public_video" if source.platform == "youtube" else "direct_https_url"} if can_acquire else {}),
         },
     }
     insert_job(job)
