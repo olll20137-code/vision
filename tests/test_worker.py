@@ -16,7 +16,7 @@ def test_worker_processes_commons_job_end_to_end_with_mocked_media(tmp_path, mon
     def fake_analyze(media_path, output_dir, *, language):
         assert media_path.exists()
         assert media_path.read_bytes() == b"fake media"
-        assert language == "en"
+        assert language == "ru"
         return {
             "status": "completed",
             "language": language,
@@ -31,7 +31,7 @@ def test_worker_processes_commons_job_end_to_end_with_mocked_media(tmp_path, mon
     with TestClient(api.app) as client:
         submitted = client.post(
             "/v1/jobs",
-            json={"url": "https://commons.wikimedia.org/wiki/File:Example.webm"},
+            json={"url": "https://commons.wikimedia.org/wiki/File:Example.webm", "language": "ru"},
         )
         assert submitted.status_code == 202, submitted.text
         job_id = submitted.json()["job_id"]
