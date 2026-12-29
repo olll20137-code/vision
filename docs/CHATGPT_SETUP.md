@@ -4,16 +4,35 @@
 
 The target workflow is: the user sends a video URL in ChatGPT; a connected Voxa integration submits it to the Voxa backend; Voxa acquires and analyzes accessible media; ChatGPT retrieves the timestamped evidence package and performs the requested interpretation.
 
-## Current ChatGPT integration route
+## ChatGPT integration
 
-Do not configure a new Custom GPT Action for this project. OpenAI has retired Custom GPTs on the standard schedule effective December 11, 2026. The current integration work must use the supported plugin/app connection workflow available in ChatGPT.
+Voxa now exposes a Streamable HTTP MCP endpoint at `/mcp`. It provides only three narrow tools: submit a media URL and language, read a job's status, and retrieve a completed evidence package. It does not expose filesystem access, server administration, or arbitrary URL fetching.
 
-The Plugin Creator connection is required to continue creating the ChatGPT-side integration. Once connected, use it to build a Voxa plugin that exposes only the operations needed for this workflow:
-- submit a media URL and language;
-- read a job's status;
-- retrieve a completed evidence package.
+The endpoint requires a dedicated bearer credential configured as `VOXA_MCP_API_KEY`. In a private Plugin Creator package, declare the remote server with `extensions.com.openai.auth.type = "api_key"` and `headerScheme = "bearer"`; enter the credential through the host's connection flow. Never put the actual key in `mcp.json`, source control, or the plugin archive.
 
-The plugin must not expose arbitrary filesystem access, raw server administration, or unrestricted outbound URL fetching.
+Example remote MCP entry (replace the URL only after a public HTTPS deployment exists):
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "voxa": {
+      "type": "streamable-http",
+      "url": "https://YOUR-VOXA-HOST/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "api_key",
+            "headerScheme": "bearer"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The MCP endpoint is implemented in `voxa_vision/mcp_tools.py` and mounted into the existing FastAPI application. The API starts the MCP session manager in its lifespan. Set `VOXA_MCP_ALLOWED_HOSTS` to the exact public Render hostname (host only, no scheme or path) before deployment.
 
 ## Voxa backend prerequisites
 
@@ -40,4 +59,4 @@ When analyzing the returned package, preserve timestamps and distinguish ASR tra
 
 Use a short public MP4/WebM URL hosted over HTTPS, or a Wikimedia Commons File page. Confirm that Voxa reaches completed, then confirm that the ChatGPT integration receives the evidence package and produces a timestamp-grounded analysis.
 
-A connected ChatGPT plugin does not itself provide hosting. Public HTTPS deployment and a running worker are required first.
+A connected ChatGPT plugin does not itself provide hosting. Public HTTPS deployment and a running worker are required first. The current full Docker image includes CPU PyTorch, Florence-2, OCR, and NeMo-Speech.cpp; do not assume it fits a 512 MiB free web instance. Render free services also have ephemeral filesystems, no persistent disks, and may spin down after inactivity. Do not deploy the full worker to a free instance and describe it as reliable. Use paid compute only after the user explicitly approves the cost, or design and validate a separate zero-cost/ephemeral test architecture.
