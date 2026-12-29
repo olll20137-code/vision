@@ -38,7 +38,7 @@ jobs:
       - name: Start Voxa with local ASR and vision enabled
         run: |
           set -euo pipefail
-          docker run -d --name voxa-full-media             -e VOXA_VISION_API_KEY=ci-full-smoke-secret             -e VOXA_ASR_MODEL=openai/whisper-tiny             -e VOXA_VISION_MODEL=microsoft/Florence-2-base-ft             -p 8000:8000 voxa-vision:full-smoke
+          docker run -d --name voxa-full-media             -e VOXA_VISION_API_KEY=ci-full-smoke-secret             -e VOXA_ASR_MODEL=openai/whisper-tiny             -e VOXA_VISION_MODEL=microsoft/Florence-2-base-ft             -e VOXA_DIARIZATION_EXECUTABLE=/opt/voxa/diarization-disabled             -p 8000:8000 voxa-vision:full-smoke
           ready=0
           for attempt in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
@@ -95,7 +95,7 @@ jobs:
           assert visual["frames_analyzed"] >= 1, visual
           assert any(frame.get("caption") for frame in visual["frame_results"])
           diarization = evidence["diarization"]
-          assert diarization["status"] in {"unavailable", "completed"}, diarization
+          assert diarization["status"] == "unavailable", diarization
           print("FULL AUDIO-VISUAL INFERENCE SMOKE TEST PASSED")
           print(f"ASR segments: {len(transcript['segments'])}")
           print(f"Vision frames: {visual['frames_analyzed']}")
