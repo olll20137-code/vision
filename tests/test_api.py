@@ -498,7 +498,7 @@ def test_research_session_real_storage_api_round_trip(tmp_path, monkeypatch):
             "job_id": job_id,
             "status": "queued",
             "platform": "upload",
-            "source_url": None,
+            "source_url": f"uploaded://{job_id}.mp4",
             "access_mode": "direct_upload",
             "media_accessible": True,
             "explanation": "Uploaded test media",
