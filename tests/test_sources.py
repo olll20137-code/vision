@@ -13,6 +13,7 @@ from voxa_vision.sources import assess_video_url
         ("https://www.instagram.com/reel/abc/", "instagram"),
         ("https://x.com/user/status/123", "x"),
         ("https://www.twitch.tv/videos/123", "twitch"),
+        ("https://cdn.example.net/media/clip.mp4?token=abc", "direct_media"),
     ],
 )
 def test_supported_platforms_are_classified(url: str, platform: str) -> None:
@@ -28,6 +29,8 @@ def test_supported_platforms_are_classified(url: str, platform: str) -> None:
         "http://127.0.0.1/admin",
         "http://localhost/video",
         "https://example.com/video",
+        "http://cdn.example.net/media/clip.mp4",
+        "https://cdn.example.net/media/clip.txt",
         "https://commons.wikimedia.org/wiki/Main_Page",
         "https://user:pass@youtube.com/watch?v=abc",
     ],
