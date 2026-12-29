@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from ipaddress import ip_address
 from urllib.parse import urlparse
+from pathlib import PurePosixPath
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,9 @@ class SourceAssessment:
     access_mode: str
     media_accessible: bool
     explanation: str
+
+
+_DIRECT_MEDIA_SUFFIXES = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".mpg", ".mpeg", ".ts", ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
 
 
 _HOSTS: dict[str, tuple[str, str, str]] = {
@@ -93,7 +97,23 @@ def assess_video_url(raw_url: str) -> SourceAssessment:
             match = details
             break
     if match is None:
-        raise ValueError("Unsupported video platform. Supported: Wikimedia Commons, YouTube, TikTok, Instagram, X, Twitch.")
+        suffix = PurePosixPath(parsed.path.lower()).suffix
+        if parsed.scheme == "https" and suffix in _DIRECT_MEDIA_SUFFIXES:
+            return SourceAssessment(
+                platform="direct_media",
+                normalized_url=parsed._replace(fragment="").geturl(),
+                access_mode="direct_https_media_url",
+                media_accessible=False,
+                explanation=(
+                    "The HTTPS URL has a recognized media-file extension. Voxa will "
+                    "verify DNS targets, redirects, response type, and byte limits "
+                    "during retrieval; the media is not yet confirmed accessible."
+                ),
+            )
+        raise ValueError(
+            "Unsupported video platform or media URL. Direct media URLs must use HTTPS "
+            "and a recognized audio/video file extension."
+        )
 
     platform, access_mode, explanation = match
     if platform == "wikimedia_commons":
