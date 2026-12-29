@@ -25,4 +25,4 @@ COPY --from=build --chown=node:node /app/.git /app/.git
 COPY --chown=node:node entrypoint.sh /app/entrypoint.sh
 USER node
 EXPOSE 10000
-CMD [ "/app/entrypoint.sh" ]
+CMD [ "sh", "/app/entrypoint.sh" ]
