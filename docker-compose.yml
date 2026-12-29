@@ -9,6 +9,7 @@ services:
     environment:
       VOXA_VISION_API_KEY: ${VOXA_VISION_API_KEY:?Set VOXA_VISION_API_KEY in .env}
       VOXA_MAX_UPLOAD_BYTES: ${VOXA_MAX_UPLOAD_BYTES:-524288000}
+      VOXA_OCR_LANGUAGES: ${VOXA_OCR_LANGUAGES:-}
       VOXA_VISION_MODEL: ${VOXA_VISION_MODEL:-microsoft/Florence-2-base-ft}
       VOXA_VISION_DB_PATH: /app/data/voxa_vision.sqlite3
       VOXA_UPLOAD_DIR: /app/data/uploads
