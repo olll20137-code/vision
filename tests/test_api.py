@@ -121,6 +121,75 @@ def test_read_job_context_paginates_evidence_without_losing_total_count(monkeypa
     assert [item["timestamp_seconds"] for item in first_payload["evidence"]] == [0.0, 1.0]
     assert [item["timestamp_seconds"] for item in second_payload["evidence"]] == [2.0, 3.0]
 
+
+def test_read_job_moments_returns_compact_navigation_windows(monkeypatch):
+    from voxa_vision import api
+
+    windows = [{
+        "window_id": "context_0001",
+        "start_seconds": 10.0,
+        "end_seconds": 20.0,
+        "anchors": [
+            {"timestamp_seconds": 15.0, "evidence_type": "candidate_scene_cut"}
+        ],
+        "timeline_indices": [0, 1, 2, 3],
+        "truncated": False,
+        "omitted_window_count": 0,
+        "interpretation_limit": "Timestamp grouping only.",
+    }]
+    summaries = [{
+        "summary_id": "context_0001",
+        "visual_observations": {
+            "frame_captions": [{"timeline_index": 0}],
+            "object_detections": [{"timeline_index": 1}],
+            "sampled_frame_changes": [],
+            "candidate_scene_cuts": [{"timeline_index": 2}],
+        },
+        "audio_observations": {
+            "transcript_segments": [{"timeline_index": 3}],
+            "speaker_turns": [],
+        },
+        "subtitle_observations": [],
+    }]
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id, "status": "completed",
+        "metadata": {"result": {
+            "duration_seconds": 42.0,
+            "evidence_context_windows": windows,
+            "scene_evidence_summaries": summaries,
+        }},
+    })
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/moments")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["duration_seconds"] == 42.0
+    assert payload["moment_count"] == 1
+    moment = payload["moments"][0]
+    assert moment["moment_id"] == "context_0001"
+    assert moment["start_seconds"] == 10.0
+    assert moment["end_seconds"] == 20.0
+    assert moment["anchor_count"] == 1
+    assert moment["evidence_count"] == 4
+    assert moment["visual_caption_count"] == 1
+    assert moment["object_detection_count"] == 1
+    assert moment["scene_cut_count"] == 1
+    assert moment["transcript_count"] == 1
+    assert "not confirmed semantic scenes" in payload["interpretation_limit"]
+
+
+def test_read_job_moments_requires_completed_analysis(monkeypatch):
+    from voxa_vision import api
+
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id, "status": "processing", "metadata": {}
+    })
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/job-123/moments")
+    assert response.status_code == 409
+
+
 def test_read_job_context_rejects_timestamp_after_media_duration(monkeypatch):
     from voxa_vision import api
 
