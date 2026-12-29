@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     NEMO_SPEECH_MODEL_DIR=/app/data/models/nemo-speech
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg bash ca-certificates curl tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus tesseract-ocr-tha \
+    && apt-get install -y --no-install-recommends ffmpeg bash ca-certificates curl tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus tesseract-ocr-tha fonts-dejavu-core \
     && tesseract --list-langs | grep -Fx eng \
     && tesseract --list-langs | grep -Fx rus \
     && tesseract --list-langs | grep -Fx tha \
