@@ -230,6 +230,8 @@ async def read_job_context(
     job_id: str,
     at_seconds: float = Query(..., ge=0),
     radius_seconds: float = Query(default=5.0, ge=0, le=60),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=500, ge=1, le=5000),
 ) -> dict:
     """Return timestamp-bounded evidence from one completed media job."""
     job = get_job(job_id)
@@ -259,9 +261,11 @@ async def read_job_context(
         and item["timestamp_seconds"] <= end_seconds
         and item["end_seconds"] >= start_seconds
     ]
+    total_count = len(evidence)
+    page = evidence[offset:offset + limit]
     frame_indices = sorted({
         item["source"]["frame_index"]
-        for item in evidence
+        for item in page
         if item.get("evidence_type") in {"frame_caption", "frame_object_detection"}
         and isinstance(item.get("source"), dict)
         and isinstance(item["source"].get("frame_index"), int)
@@ -271,8 +275,12 @@ async def read_job_context(
         "job_id": job_id,
         "requested_at_seconds": at_seconds,
         "range_seconds": {"start": start_seconds, "end": end_seconds},
-        "evidence_count": len(evidence),
-        "evidence": evidence,
+        "evidence_count": total_count,
+        "returned_count": len(page),
+        "offset": offset,
+        "limit": limit,
+        "has_more": offset + len(page) < total_count,
+        "evidence": page,
         "source_frames": [
             {"frame_index": index, "endpoint": f"/v1/jobs/{job_id}/frames/{index}"}
             for index in frame_indices
