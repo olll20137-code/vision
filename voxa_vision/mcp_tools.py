@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urlparse
 from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP
