@@ -38,7 +38,8 @@ if (!ready) {
   try {
     const anonymous = await request(null);
     const authenticated = await request("Api-Key " + key);
-    const pass = anonymous.status === 401 && authenticated.status !== 401;
+    const pass = anonymous.code === "error.api.auth.key.missing" &&
+      authenticated.code === "error.api.invalid_body";
     console.log("COBALT_AUTH_SELFTEST " + (pass ? "PASS" : "CHECK") +
       " anonymous_status=" + anonymous.status +
       " anonymous_code=" + anonymous.code +
