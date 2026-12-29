@@ -286,6 +286,10 @@ def test_browser_interface_is_served():
     assert "No nearby audio or subtitle evidence." in response.text
     assert 'id="moment-inspector"' in response.text
     assert 'id="inspect-moment"' in response.text
+    assert 'id="find-moments"' in response.text
+    assert 'id="moment-navigation"' in response.text
+    assert '"/moments"' in response.text
+    assert "Inspect this region" in response.text
     assert 'id="load-more-moment"' in response.text
     assert "Load more evidence" in response.text
     assert "No evidence records overlap this time window." in response.text
