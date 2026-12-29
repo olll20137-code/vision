@@ -73,6 +73,7 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
     assert result["visual_analysis_status"] == "not_started"
     assert result["visual_analysis"]["status"] == "not_started"
     assert result["visual_analysis"]["backend"] == "florence2"
+    assert result["screen_text_ocr"]["status"] == "not_started"
 
 
 def test_analyze_local_media_without_audio_returns_no_transcript(tmp_path, monkeypatch):
