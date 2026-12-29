@@ -46,3 +46,10 @@ def test_screen_text_records_timestamp_and_recognized_text(monkeypatch):
     assert result["frame_results"][0]["timestamp_seconds"] == 12.5
     assert result["frame_results"][0]["text"] == "SALE 50%"
     assert result["frame_results"][0]["mean_confidence"] == 85.0
+
+
+def test_screen_text_reports_no_frames_without_loading_dependencies(monkeypatch):
+    monkeypatch.setenv("VOXA_OCR_LANGUAGES", "eng")
+    result = extract_screen_text([])
+    assert result["status"] == "not_started"
+    assert "No sampled frames" in result["error"]
