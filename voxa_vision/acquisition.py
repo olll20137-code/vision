@@ -244,3 +244,118 @@ def download_direct_media(
         target.unlink(missing_ok=True)
         raise ValueError("Remote media file is empty.")
     return target, total
+
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    """Refuse redirects when a credential-bearing request is in flight."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def download_tiktok_media(
+    page_url: str,
+    destination: str | Path,
+    *,
+    api_url: str,
+    api_key: str,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    timeout: float = 45.0,
+) -> tuple[Path, int]:
+    """Acquire one TikTok video through the project's authenticated Cobalt instance."""
+    source = urlparse(page_url)
+    if source.scheme != "https" or not (
+        source.hostname == "tiktok.com"
+        or (source.hostname or "").endswith(".tiktok.com")
+    ):
+        raise ValueError("Only HTTPS TikTok URLs are supported.")
+
+    base = urlparse(api_url)
+    if base.scheme != "https" or not base.hostname or base.username or base.password:
+        raise ValueError("Cobalt API must be configured with a public HTTPS URL.")
+    if not api_key:
+        raise RuntimeError("TikTok acquisition is not configured: Cobalt API key is missing.")
+
+    origin = f"{base.scheme}://{base.netloc}"
+    request = Request(
+        origin.rstrip("/") + "/",
+        data=json.dumps({
+            "url": page_url,
+            "downloadMode": "auto",
+            "videoQuality": "1080",
+            "localProcessing": "disabled",
+            "disableMetadata": True,
+        }).encode("utf-8"),
+        headers={
+            "Authorization": f"Api-Key {api_key}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    opener = build_opener(_NoRedirectHandler())
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            payload_bytes = response.read(2 * 1024 * 1024 + 1)
+            if len(payload_bytes) > 2 * 1024 * 1024:
+                raise RuntimeError("Cobalt API response exceeded the allowed size.")
+            payload = json.loads(payload_bytes.decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"Cobalt API request failed: {exc}") from exc
+
+    if not isinstance(payload, dict):
+        raise RuntimeError("Cobalt returned an invalid response.")
+    if payload.get("status") == "error":
+        error = payload.get("error") or {}
+        code = error.get("code", "unknown_error") if isinstance(error, dict) else "unknown_error"
+        raise RuntimeError(f"Cobalt could not retrieve this TikTok video: {code}")
+    if payload.get("status") == "picker":
+        raise ValueError("This TikTok URL is a photo slideshow, not a single video.")
+    if payload.get("status") not in {"tunnel", "redirect"}:
+        raise RuntimeError(f"Cobalt returned unsupported media status: {payload.get('status')}")
+
+    media_url = payload.get("url")
+    if not isinstance(media_url, str):
+        raise RuntimeError("Cobalt response did not include a media URL.")
+    media = urlparse(media_url)
+    if media.scheme != "https" or not media.hostname or media.username or media.password:
+        raise ValueError("Cobalt returned an invalid media URL.")
+
+    target = Path(destination)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    headers = {"User-Agent": USER_AGENT}
+    if payload["status"] == "tunnel":
+        media_origin = f"{media.scheme}://{media.netloc}"
+        if media_origin != origin:
+            raise ValueError("Cobalt tunnel URL points outside the configured Cobalt service.")
+        headers["Authorization"] = f"Api-Key {api_key}"
+    else:
+        _validate_public_https_url(media_url)
+
+    media_request = Request(media_url, headers=headers)
+    total = 0
+    try:
+        with opener.open(media_request, timeout=timeout) as response:
+            final = urlparse(response.geturl())
+            if final.scheme != "https" or final.netloc != media.netloc:
+                raise ValueError("Media response changed host unexpectedly.")
+            content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+            if not any(content_type.startswith(prefix) for prefix in _DIRECT_MEDIA_TYPES):
+                raise ValueError(f"Cobalt response is not media: {content_type or 'unknown content type'}.")
+            length = response.headers.get("Content-Length")
+            if length and int(length) > max_bytes:
+                raise ValueError("TikTok media exceeds the configured size limit.")
+            with target.open("wb") as output:
+                while chunk := response.read(1024 * 1024):
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ValueError("TikTok media exceeds the configured size limit.")
+                    output.write(chunk)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    if total <= 0:
+        target.unlink(missing_ok=True)
+        raise ValueError("Cobalt returned an empty TikTok media file.")
+    return target, total
