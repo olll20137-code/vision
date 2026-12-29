@@ -484,6 +484,81 @@ def test_session_comparison_combines_text_and_visual_candidates(monkeypatch):
     assert payload["session"]["session_id"] == "session-a"
 
 
+
+def test_session_comparison_real_storage_api_round_trip(tmp_path, monkeypatch):
+    """Compare completed clips through the real SQLite-backed session route."""
+    from voxa_vision import api, storage
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "session-comparison.sqlite3"))
+    storage.initialize_database()
+    for job_id, created_at in (
+        ("compare-clip-a", "2026-12-29T00:00:00+00:00"),
+        ("compare-clip-b", "2026-12-29T00:01:00+00:00"),
+    ):
+        storage.insert_job({
+            "job_id": job_id,
+            "status": "queued",
+            "platform": "upload",
+            "source_url": f"uploaded://{job_id}.mp4",
+            "access_mode": "direct_upload",
+            "media_accessible": True,
+            "explanation": "Uploaded comparison test media",
+            "created_at": created_at,
+            "metadata": {"language": "en"},
+        })
+        storage.update_job(
+            job_id,
+            status="completed",
+            metadata={"analysis_result": {"test_marker": job_id}},
+        )
+
+    def evidence_package(job):
+        marker = job["metadata"]["analysis_result"]["test_marker"]
+        start = 3.0 if marker == "compare-clip-a" else 30.0
+        phrase = "We should examine this shared phrase carefully"
+        return {
+            "job": {"language": "en"},
+            "evidence": {
+                "transcript": {
+                    "language": "en",
+                    "segments": [{
+                        "start_seconds": start,
+                        "end_seconds": start + 2.0,
+                        "text": phrase,
+                    }],
+                },
+                "visual_analysis": {"frame_results": []},
+            },
+        }
+
+    monkeypatch.setattr(api, "build_evidence_package", evidence_package)
+
+    with TestClient(app) as client:
+        created = client.post("/v1/sessions", json={"title": "Real clip comparison"})
+        assert created.status_code == 200
+        session_id = created.json()["session_id"]
+        for job_id in ("compare-clip-a", "compare-clip-b"):
+            attached = client.post(f"/v1/sessions/{session_id}/jobs/{job_id}")
+            assert attached.status_code == 200
+
+        response = client.get(f"/v1/sessions/{session_id}/comparison")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["clip_count"] == 2
+    assert payload["visual_observation_count"] == 0
+    assert payload["pending_jobs"] == []
+    assert len(payload["repeated_exact_phrases"]) == 1
+    occurrences = payload["repeated_exact_phrases"][0]["occurrences"]
+    assert {item["job_id"] for item in occurrences} == {
+        "compare-clip-a", "compare-clip-b"
+    }
+    assert {item["start_seconds"] for item in occurrences} == {3.0, 30.0}
+    assert {item["timestamp_scope"] for item in payload["transcript_index"]} == {
+        "source_clip_local"
+    }
+    assert payload["session"]["session_id"] == session_id
+
 def test_research_session_real_storage_api_round_trip(tmp_path, monkeypatch):
     """Exercise session endpoints against SQLite instead of mocked storage calls."""
     from voxa_vision import storage
