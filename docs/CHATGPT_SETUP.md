@@ -60,3 +60,11 @@ When analyzing the returned package, preserve timestamps and distinguish ASR tra
 Use a short public MP4/WebM URL hosted over HTTPS, or a Wikimedia Commons File page. Confirm that Voxa reaches completed, then confirm that the ChatGPT integration receives the evidence package and produces a timestamp-grounded analysis.
 
 A connected ChatGPT plugin does not itself provide hosting. Public HTTPS deployment and a running worker are required first. The current full Docker image includes CPU PyTorch, Florence-2, OCR, and NeMo-Speech.cpp; do not assume it fits a 512 MiB free web instance. Render free services also have ephemeral filesystems, no persistent disks, and may spin down after inactivity. Do not deploy the full worker to a free instance and describe it as reliable. Use paid compute only after the user explicitly approves the cost, or design and validate a separate zero-cost/ephemeral test architecture.
+
+## Neon PostgreSQL storage
+
+Voxa uses SQLite for local development and tests. Set `VOXA_DATABASE_URL` on the deployed API/worker service to switch the shared job queue and evidence metadata to Neon PostgreSQL. Use the Neon pooled connection string for normal application traffic (the hostname contains `-pooler`). Keep the value in the hosting provider's secret environment settings; never commit it to Git or include it in the Plugin Creator package.
+
+The database schema is initialized automatically by the application. Completed evidence is stored as structured JSON in `jobs.metadata_json`. Source media, extracted audio, subtitles and sampled frame files are temporary processing artifacts and are removed after a job finishes; only structured result metadata remains in PostgreSQL. The source URL and job metadata remain available to identify and retrieve the result by its UUID job ID.
+
+For a deployment, set the same `VOXA_DATABASE_URL` on every API/worker process that shares the queue. Local tests continue to use `VOXA_VISION_DB_PATH` when `VOXA_DATABASE_URL` is not set.
