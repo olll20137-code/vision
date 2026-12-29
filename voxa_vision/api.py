@@ -35,14 +35,20 @@ async def verify_api_key(x_api_key: str | None = Header(default=None)) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
-    async with mcp.session_manager.run():
+    # FastMCP's session manager is single-use. Only start it when the
+    # dedicated MCP secret is configured; REST-only tests and local API use
+    # can start/stop the FastAPI lifespan repeatedly without consuming it.
+    if os.getenv("VOXA_MCP_API_KEY"):
+        async with mcp.session_manager.run():
+            yield
+    else:
         yield
 
 
 app = FastAPI(
     title="Voxa Vision API",
     version=__version__,
-    description="Evidence-first video analysis API with a SQLite-backed media queue.",
+    description="Evidence-first video analysis API with SQLite or PostgreSQL-backed persistence.",
     lifespan=lifespan,
 )
 
