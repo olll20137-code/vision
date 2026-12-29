@@ -331,7 +331,14 @@ def download_tiktok_media(
             raise ValueError("Cobalt tunnel URL points outside the configured Cobalt service.")
         headers["Authorization"] = f"Api-Key {api_key}"
     else:
-        _validate_public_https_url(media_url)
+        # The direct CDN link is fetched with the existing guarded downloader,
+        # which validates every redirect and never forwards the Cobalt key.
+        return download_direct_media(
+            media_url,
+            target,
+            max_bytes=max_bytes,
+            timeout=timeout,
+        )
 
     media_request = Request(media_url, headers=headers)
     total = 0
