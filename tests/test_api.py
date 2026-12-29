@@ -483,3 +483,72 @@ def test_session_comparison_combines_text_and_visual_candidates(monkeypatch):
     assert payload["pending_jobs"] == [{"job_id": "clip-b", "status": "queued"}]
     assert payload["session"]["session_id"] == "session-a"
 
+
+def test_research_session_real_storage_api_round_trip(tmp_path, monkeypatch):
+    """Exercise session endpoints against SQLite instead of mocked storage calls."""
+    from voxa_vision import storage
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "session-round-trip.sqlite3"))
+    storage.initialize_database()
+    for job_id, created_at in (
+        ("clip-pending-a", "2026-12-29T00:00:00+00:00"),
+        ("clip-pending-b", "2026-12-29T00:01:00+00:00"),
+    ):
+        storage.insert_job({
+            "job_id": job_id,
+            "status": "queued",
+            "platform": "upload",
+            "source_url": None,
+            "access_mode": "direct_upload",
+            "media_accessible": True,
+            "explanation": "Uploaded test media",
+            "created_at": created_at,
+            "metadata": {"language": "ru"},
+        })
+
+    with TestClient(app) as client:
+        created = client.post("/v1/sessions", json={"title": "SQLite integration"})
+        assert created.status_code == 200
+        session_id = created.json()["session_id"]
+
+        for job_id in ("clip-pending-a", "clip-pending-b"):
+            attached = client.post(f"/v1/sessions/{session_id}/jobs/{job_id}")
+            assert attached.status_code == 200
+            assert attached.json()["status"] == "attached"
+
+        listed = client.get("/v1/sessions")
+        assert listed.status_code == 200
+        listed_session = next(
+            item for item in listed.json()["sessions"]
+            if item["session_id"] == session_id
+        )
+        assert listed_session["job_count"] == 2
+        assert listed_session["pending_count"] == 2
+
+        evidence = client.get(f"/v1/sessions/{session_id}/evidence")
+        assert evidence.status_code == 200
+        assert evidence.json()["clip_count"] == 0
+        assert {item["job_id"] for item in evidence.json()["pending_jobs"]} == {
+            "clip-pending-a", "clip-pending-b"
+        }
+
+        renamed = client.patch(
+            f"/v1/sessions/{session_id}", json={"title": "Renamed SQLite integration"}
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["title"] == "Renamed SQLite integration"
+
+        detached = client.delete(
+            f"/v1/sessions/{session_id}/jobs/clip-pending-a"
+        )
+        assert detached.status_code == 200
+        assert storage.get_job("clip-pending-a") is not None
+
+        refreshed = client.get("/v1/sessions")
+        refreshed_session = next(
+            item for item in refreshed.json()["sessions"]
+            if item["session_id"] == session_id
+        )
+        assert refreshed_session["title"] == "Renamed SQLite integration"
+        assert refreshed_session["job_count"] == 1
+        assert refreshed_session["pending_count"] == 1
