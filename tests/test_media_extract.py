@@ -120,3 +120,32 @@ def test_extract_media_keeps_baseline_across_clip_with_many_scene_cuts(tmp_path,
     assert timestamps == sorted(timestamps)
     assert timestamps[0] == 0.0
     assert timestamps[-1] > 20.0
+
+
+def test_extract_media_retries_frame_with_accurate_seek(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    output = tmp_path / "out"
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("voxa_vision.media_extract.inspect_media_file", _fake_info)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        # Simulate a successful fast-seek process that produces no frame.
+        if "-ss" in command and command.index("-ss") > command.index("-i"):
+            with open(command[-1], "wb") as stream:
+                stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(
+        source, output, frame_interval_seconds=10, max_frames=1,
+        extract_audio=False, extract_subtitles=False,
+    )
+
+    assert len(result.frames) == 1
+    assert len(calls) == 2
+    assert calls[0].index("-ss") < calls[0].index("-i")
+    assert calls[1].index("-ss") > calls[1].index("-i")
+    assert Path(result.frames[0].path).is_file()
