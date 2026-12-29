@@ -626,21 +626,4 @@ async def download_session_evidence(session_id: str) -> Response:
 
 # Keep the MCP endpoint at /mcp while preserving the existing REST API routes.
 # The host FastAPI lifespan starts the MCP session manager above.
-from mcp.server.transport_security import TransportSecuritySettings
-
-_mcp_allowed_hosts = [
-    item.strip()
-    for item in os.getenv(
-        "VOXA_MCP_ALLOWED_HOSTS",
-        "localhost:*,127.0.0.1:*,testserver",
-    ).split(",")
-    if item.strip()
-]
-_mcp_asgi_app = mcp.streamable_http_app(
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=_mcp_allowed_hosts,
-        allowed_origins=[],
-    )
-)
-app.mount("/", _mcp_asgi_app)
+app.mount("/", mcp.streamable_http_app())
