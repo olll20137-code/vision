@@ -391,12 +391,12 @@ def test_read_job_frame_rejects_paths_outside_result_dir(tmp_path, monkeypatch):
     assert response.status_code == 404
 
 def test_research_session_mutation_endpoints(monkeypatch):
-    from voxa_vision import api
+    from voxa_vision import api, storage
 
     calls = []
     monkeypatch.setattr(api, "create_research_session",
         lambda session_id, title, created_at: calls.append(("create", session_id, title)))
-    monkeypatch.setattr(api, "rename_research_session",
+    monkeypatch.setattr(storage, "rename_research_session",
         lambda session_id, title: calls.append(("rename", session_id, title)) or True)
     monkeypatch.setattr(api, "attach_job_to_session",
         lambda session_id, job_id, attached_at: calls.append(("attach", session_id, job_id)) or True)
