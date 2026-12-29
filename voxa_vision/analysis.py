@@ -12,6 +12,7 @@ from .subtitle_compare import compare_subtitle_segments
 from .speaker_attribution import attribute_speakers
 from .prosody import analyze_prosody
 from .visual_analysis import analyze_frames
+from .screen_text import extract_screen_text
 from .evidence_timeline import build_evidence_timeline
 from .visual_changes import build_visual_change_events
 from .visual_sequences import build_visual_object_sequences
@@ -96,6 +97,7 @@ def analyze_local_media(
 
     visual_analysis = analyze_frames(extracted.frames)
     visual_analysis_data = visual_analysis.to_dict()
+    screen_text = extract_screen_text(extracted.frames)
 
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     subtitle_comparisons = []
@@ -135,6 +137,7 @@ def analyze_local_media(
         "visual_analysis": visual_analysis_data,
         "visual_change_events": build_visual_change_events(visual_analysis_data),
         "visual_analysis_status": visual_analysis_data["status"],
+        "screen_text_ocr": screen_text,
         "scene_detection": scene_detection,
         "evidence_policy": (
             "Frame captions and object detections describe sampled frames only. "
