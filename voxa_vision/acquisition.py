@@ -261,7 +261,7 @@ def download_tiktok_media(
     api_url: str,
     api_key: str,
     max_bytes: int = DEFAULT_MAX_BYTES,
-    timeout: float = 45.0,
+    timeout: float = 120.0,
 ) -> tuple[Path, int]:
     """Acquire one TikTok video through the project's authenticated Cobalt instance."""
     source = urlparse(page_url)
