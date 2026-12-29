@@ -532,6 +532,37 @@ def test_research_session_real_storage_api_round_trip(tmp_path, monkeypatch):
             "clip-pending-a", "clip-pending-b"
         }
 
+        # Complete one stored job and verify its evidence remains scoped to that clip.
+        from voxa_vision import api
+        storage.update_job(
+            "clip-pending-a",
+            status="completed",
+            metadata={"analysis_result": {"test_marker": "clip-a-only"}},
+        )
+        monkeypatch.setattr(
+            api,
+            "build_evidence_package",
+            lambda job: {
+                "job": {"language": "ru"},
+                "evidence": {
+                    "transcript": [{
+                        "text": job["metadata"]["analysis_result"]["test_marker"],
+                        "timestamp_seconds": 3.0,
+                    }]
+                },
+                "limitations": ["Synthetic test evidence."],
+            },
+        )
+        completed_evidence = client.get(f"/v1/sessions/{session_id}/evidence")
+        assert completed_evidence.status_code == 200
+        completed_payload = completed_evidence.json()
+        assert completed_payload["clip_count"] == 1
+        assert completed_payload["clips"][0]["job_id"] == "clip-pending-a"
+        assert completed_payload["clips"][0]["evidence"]["transcript"][0]["text"] == "clip-a-only"
+        assert completed_payload["pending_jobs"] == [
+            {"job_id": "clip-pending-b", "status": "queued"}
+        ]
+
         renamed = client.patch(
             f"/v1/sessions/{session_id}", json={"title": "Renamed SQLite integration"}
         )
