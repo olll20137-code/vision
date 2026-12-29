@@ -1,8 +1,9 @@
-"""First local-media analysis path: probe, extract, and transcribe."""
+"""First local-media analysis path with durable stage callbacks."""
 from __future__ import annotations
 
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .asr import Language, transcribe_audio
 from .acoustic_features import analyze_acoustics
@@ -23,6 +24,9 @@ from .scene_evidence import build_scene_evidence_summaries
 from .recurring_entities import build_recurring_entity_links
 
 
+ProgressCallback = Callable[[str, dict[str, Any]], None]
+
+
 def analyze_local_media(
     media_path: str | Path,
     output_dir: str | Path,
@@ -31,73 +35,90 @@ def analyze_local_media(
     frame_interval_seconds: float = 10.0,
     max_frames: int = 120,
     model_id: str | None = None,
+    progress_callback: ProgressCallback | None = None,
 ) -> dict[str, Any]:
-    """Create ASR transcript, embedded subtitle tracks, and sampled-frame manifest.
+    """Analyze local media and report durable start/completion checkpoints."""
+    def run_stage(name: str, operation: Callable[[], Any]) -> Any:
+        if progress_callback:
+            progress_callback(name + "_started", {})
+        started = time.monotonic()
+        try:
+            value = operation()
+        except Exception as exc:
+            if progress_callback:
+                progress_callback(name + "_failed", {
+                    "duration_seconds": round(time.monotonic() - started, 3),
+                    "error": str(exc)[:700],
+                })
+            raise
+        if progress_callback:
+            progress_callback(name + "_completed", {
+                "duration_seconds": round(time.monotonic() - started, 3),
+            })
+        return value
 
-    ASR and embedded subtitles are kept as distinct evidence sources. Extracted
-    frames are not visual findings until a vision model has inspected them.
-    """
-    scene_detection = detect_scene_changes(media_path)
+    scene_detection = run_stage(
+        "scene_detection", lambda: detect_scene_changes(media_path)
+    )
     scene_timestamps = [
         event["timestamp_seconds"]
         for event in scene_detection.get("events", [])
         if isinstance(event.get("timestamp_seconds"), (int, float))
     ]
-    extracted = extract_media(
+    extracted = run_stage("media_extraction", lambda: extract_media(
         media_path, output_dir,
         frame_interval_seconds=frame_interval_seconds,
         max_frames=max_frames,
         extract_audio=True,
         extract_subtitles=True,
         scene_change_timestamps=scene_timestamps,
-    )
+    ))
 
     transcript = None
     if extracted.audio_path:
-        transcript = transcribe_audio(
+        transcript = run_stage("asr_transcription", lambda: transcribe_audio(
             extracted.audio_path, language=language, model_id=model_id,
-        )
+        ))
+    elif progress_callback:
+        progress_callback("asr_transcription_skipped", {"reason": "no_audio_stream"})
 
     diarization = (
-        diarize_audio(extracted.audio_path, output_dir)
+        run_stage("speaker_diarization", lambda: diarize_audio(extracted.audio_path, output_dir))
         if extracted.audio_path else None
     )
     diarization_data = diarization.to_dict() if diarization else {
-        "status": "not_started",
-        "backend": "nemo_speech_cpp",
-        "model": None,
-        "turns": [],
-        "error": "No audio stream was available.",
+        "status": "not_started", "backend": "nemo_speech_cpp",
+        "model": None, "turns": [], "error": "No audio stream was available.",
     }
     acoustic_features = (
-        analyze_acoustics(
+        run_stage("acoustic_analysis", lambda: analyze_acoustics(
             extracted.audio_path,
             transcript_segments=transcript.to_dict()["segments"] if transcript else [],
             language=language,
-        ).to_dict()
+        ).to_dict())
         if extracted.audio_path else {
-            "status": "not_started",
-            "error": "No audio stream was available.",
+            "status": "not_started", "error": "No audio stream was available.",
         }
     )
     prosody_features = (
-        analyze_prosody(extracted.audio_path).to_dict()
+        run_stage("prosody_analysis", lambda: analyze_prosody(extracted.audio_path).to_dict())
         if extracted.audio_path else {
-            "status": "not_started",
-            "error": "No audio stream was available.",
+            "status": "not_started", "error": "No audio stream was available.",
         }
     )
     speaker_attributions = (
-        [item.to_dict() for item in attribute_speakers(
-            asr_segments=transcript.to_dict()["segments"] if transcript else [],
-            speaker_turns=diarization_data["turns"],
-        )]
+        run_stage("speaker_attribution", lambda: [
+            item.to_dict() for item in attribute_speakers(
+                asr_segments=transcript.to_dict()["segments"] if transcript else [],
+                speaker_turns=diarization_data["turns"],
+            )
+        ])
         if diarization_data["status"] == "completed" else []
     )
 
-    visual_analysis = analyze_frames(extracted.frames)
+    visual_analysis = run_stage("visual_analysis", lambda: analyze_frames(extracted.frames))
     visual_analysis_data = visual_analysis.to_dict()
-    screen_text = extract_screen_text(extracted.frames)
+    screen_text = run_stage("screen_text_ocr", lambda: extract_screen_text(extracted.frames))
 
     subtitle_tracks = [track.to_dict() for track in extracted.subtitles]
     subtitle_comparisons = []
@@ -115,6 +136,7 @@ def analyze_local_media(
                 asr_language=language,
             )],
         })
+
     result = {
         "status": "completed",
         "language": language,
@@ -163,4 +185,9 @@ def analyze_local_media(
     result["recurring_entity_links"] = build_recurring_entity_links(
         result["scene_evidence_summaries"]
     )
+    if progress_callback:
+        progress_callback("evidence_assembly_completed", {
+            "timeline_items": len(result["evidence_timeline"]),
+            "scene_summaries": len(result["scene_evidence_summaries"]),
+        })
     return result
