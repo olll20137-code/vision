@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -66,6 +67,11 @@ def run_worker_once() -> bool:
     finally:
         if media_path is not None:
             media_path.unlink(missing_ok=True)
+        # Keep only the final structured result in the database. Frames,
+        # extracted audio, subtitles and other intermediate artifacts are temporary.
+        result_dir = metadata.get("result_dir")
+        if result_dir:
+            shutil.rmtree(Path(result_dir), ignore_errors=True)
     return True
 
 
