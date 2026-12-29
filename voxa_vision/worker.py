@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .acquisition import download_commons_media, download_direct_media, download_youtube_media
+from .acquisition import download_commons_media, download_direct_media, download_tiktok_media, download_youtube_media
 from .evidence_package import build_evidence_package
 from .analysis import analyze_local_media
 from .storage import claim_next_job, initialize_database, recover_interrupted_jobs, update_job
@@ -163,6 +163,19 @@ def run_worker_once() -> bool:
             media_path, downloaded_bytes = download_youtube_media(
                 job["source_url"],
                 media_path,
+                max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
+            )
+            metadata["upload_bytes"] = downloaded_bytes
+        if media_path is None and job["platform"] == "tiktok":
+            cobalt_url = os.getenv("VOXA_COBALT_API_URL", "").strip()
+            cobalt_key = os.getenv("VOXA_COBALT_API_KEY", "")
+            upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
+            media_path = upload_root / f"{job['job_id']}.mp4"
+            _, downloaded_bytes = download_tiktok_media(
+                job["source_url"],
+                media_path,
+                api_url=cobalt_url,
+                api_key=cobalt_key,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
             )
             metadata["upload_bytes"] = downloaded_bytes
