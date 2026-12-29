@@ -158,7 +158,9 @@ def extract_media(
             _run([
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                 "-ss", f"{timestamp:.3f}", "-i", str(Path(info.path)),
-                "-map", "0:v:0", "-frames:v", "1", "-q:v", "3",
+                "-map", "0:v:0", "-frames:v", "1",
+                "-c:v", "mjpeg", "-threads", "1", "-strict", "unofficial",
+                "-pix_fmt", "yuvj420p", "-q:v", "3",
                 str(frame_path),
             ], timeout_seconds)
             if not frame_path.is_file() or frame_path.stat().st_size == 0:
