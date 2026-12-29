@@ -169,3 +169,56 @@ def test_direct_media_download_rejects_non_media_content_type(tmp_path, monkeypa
             "https://cdn.example.net/clip.mp4", tmp_path / "clip.mp4"
         )
     assert not (tmp_path / "clip.mp4").exists()
+
+
+def test_direct_media_download_removes_partial_file_on_stream_overflow(tmp_path, monkeypatch):
+    import socket
+    import pytest
+
+    monkeypatch.setattr(
+        acquisition.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+    response = FakeResponse(
+        b"0123456789",
+        "https://cdn.example.net/clip.mp4",
+        {"Content-Type": "video/mp4"},
+    )
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return response
+
+    monkeypatch.setattr(acquisition, "build_opener", lambda *args: FakeOpener())
+    target = tmp_path / "too-large.mp4"
+    with pytest.raises(ValueError, match="exceeds"):
+        acquisition.download_direct_media(
+            "https://cdn.example.net/clip.mp4", target, max_bytes=5
+        )
+    assert not target.exists()
+
+
+def test_redirect_handler_rejects_private_destination(monkeypatch):
+    import socket
+    import pytest
+
+    monkeypatch.setattr(
+        acquisition.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443))
+        ],
+    )
+    handler = acquisition._PublicHttpsRedirectHandler()
+    with pytest.raises(ValueError, match="private or non-public"):
+        handler.redirect_request(
+            None,
+            None,
+            302,
+            "Found",
+            {},
+            "https://internal.example/secret.mp4",
+        )
