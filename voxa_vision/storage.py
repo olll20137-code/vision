@@ -1,4 +1,7 @@
-"""Small SQLite persistence and queue layer."""
+"""SQLite/PostgreSQL persistence and queue layer.
+
+Set VOXA_DATABASE_URL to use Neon/PostgreSQL. Without it, local SQLite is used.
+"""
 from __future__ import annotations
 
 import json
@@ -9,11 +12,49 @@ from pathlib import Path
 from typing import Any
 
 
+class _PostgresConnection:
+    """Small qmark-compatible adapter so existing storage queries work on psycopg."""
+
+    def __init__(self, connection: Any) -> None:
+        self._connection = connection
+
+    def __enter__(self) -> "_PostgresConnection":
+        self._connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> bool:
+        return bool(self._connection.__exit__(exc_type, exc, traceback))
+
+    def execute(self, sql: str, parameters: tuple[Any, ...] = ()) -> Any:
+        statement = sql.replace("?", "%s")
+        ignore_insert = statement.lstrip().upper().startswith("INSERT OR IGNORE INTO ")
+        if ignore_insert:
+            statement = statement.replace("INSERT OR IGNORE INTO", "INSERT INTO", 1)
+            statement = statement.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        return self._connection.execute(statement, parameters)
+
+
 def database_path() -> Path:
     return Path(os.getenv("VOXA_VISION_DB_PATH", "./data/voxa_vision.sqlite3"))
 
 
-def connect() -> sqlite3.Connection:
+def connect() -> Any:
+    database_url = os.getenv("VOXA_DATABASE_URL") or os.getenv("DATABASE_URL")
+    if database_url:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:  # pragma: no cover - exercised in deployment
+            raise RuntimeError(
+                "VOXA_DATABASE_URL is set but psycopg is not installed."
+            ) from exc
+        connection = psycopg.connect(
+            database_url,
+            row_factory=dict_row,
+            connect_timeout=int(os.getenv("VOXA_DB_CONNECT_TIMEOUT", "10")),
+        )
+        return _PostgresConnection(connection)
+
     path = database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=10)
@@ -33,16 +74,8 @@ def initialize_database() -> None:
             )
             """
         )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS session_jobs (
-                session_id TEXT NOT NULL REFERENCES research_sessions(session_id) ON DELETE CASCADE,
-                job_id TEXT NOT NULL REFERENCES jobs(job_id) ON DELETE CASCADE,
-                attached_at TEXT NOT NULL,
-                PRIMARY KEY (session_id, job_id)
-            )
-            """
-        )
+        # Create jobs before session_jobs: PostgreSQL validates referenced tables
+        # at CREATE TABLE time, while SQLite is more permissive.
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS jobs (
@@ -57,6 +90,19 @@ def initialize_database() -> None:
                 metadata_json TEXT NOT NULL
             )
             """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS session_jobs (
+                session_id TEXT NOT NULL REFERENCES research_sessions(session_id) ON DELETE CASCADE,
+                job_id TEXT NOT NULL REFERENCES jobs(job_id) ON DELETE CASCADE,
+                attached_at TEXT NOT NULL,
+                PRIMARY KEY (session_id, job_id)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_jobs_status_created_at ON jobs (status, created_at)"
         )
 
 
