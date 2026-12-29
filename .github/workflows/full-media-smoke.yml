@@ -1,0 +1,102 @@
+name: Full media inference smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Voxa image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: voxa-vision:full-smoke
+
+      - name: Install synthetic speech generator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+
+      - name: Start Voxa with local ASR and vision enabled
+        run: |
+          set -euo pipefail
+          docker run -d --name voxa-full-media             -e VOXA_VISION_API_KEY=ci-full-smoke-secret             -e VOXA_ASR_MODEL=openai/whisper-tiny             -e VOXA_VISION_MODEL=microsoft/Florence-2-base-ft             -p 8000:8000 voxa-vision:full-smoke
+          cleanup() {
+            docker logs voxa-full-media || true
+            docker rm -f voxa-full-media >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+
+      - name: Generate a short Russian speech video
+        run: |
+          set -euo pipefail
+          espeak-ng -v ru -s 135 -w "$RUNNER_TEMP/voxa-ru.wav" "Привет. Это проверка аудио и видео анализа Voxa."
+          ffmpeg -hide_banner -loglevel error             -f lavfi -i color=c=blue:s=320x240:r=5:d=5             -i "$RUNNER_TEMP/voxa-ru.wav"             -vf "drawbox=x=40:y=40:w=120:h=90:color=orange:t=fill"             -c:v mpeg4 -pix_fmt yuv420p -c:a aac -shortest             "$RUNNER_TEMP/voxa-full-smoke.mp4"
+
+      - name: Upload, process, and validate audio-visual evidence
+        run: |
+          set -euo pipefail
+          response=$(curl -fsS -H 'X-API-Key: ci-full-smoke-secret'             -F 'language=ru'             -F "file=@$RUNNER_TEMP/voxa-full-smoke.mp4;type=video/mp4"             http://127.0.0.1:8000/v1/uploads)
+          job_id=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["job_id"])')
+
+          final_status=""
+          for attempt in $(seq 1 900); do
+            job=$(curl -fsS -H 'X-API-Key: ci-full-smoke-secret'               "http://127.0.0.1:8000/v1/jobs/$job_id")
+            final_status=$(printf '%s' "$job" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')
+            if [ "$final_status" = "completed" ] || [ "$final_status" = "failed" ]; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "$final_status" != "completed" ]; then
+            printf '%s\n' "$job"
+            echo "Full media inference did not complete."
+            exit 1
+          fi
+
+          curl -fsS -H 'X-API-Key: ci-full-smoke-secret'             "http://127.0.0.1:8000/v1/jobs/$job_id/evidence"             -o "$RUNNER_TEMP/voxa-full-evidence.json"
+
+          python3 - "$RUNNER_TEMP/voxa-full-evidence.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          package = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          evidence = package["evidence"]
+          assert package["analysis_status"] == "completed"
+          assert package["job"]["language"] == "ru"
+          transcript = evidence["transcript"]
+          assert transcript is not None, "ASR did not produce a transcript result"
+          assert transcript["model"] == "openai/whisper-tiny"
+          visual = evidence["visual_analysis"]
+          assert visual["status"] == "completed", visual
+          assert visual["frames_analyzed"] >= 1, visual
+          assert any(frame.get("caption") for frame in visual["frame_results"])
+          diarization = evidence["diarization"]
+          assert diarization["status"] in {"unavailable", "completed"}, diarization
+          print("FULL AUDIO-VISUAL INFERENCE SMOKE TEST PASSED")
+          print(f"ASR segments: {len(transcript['segments'])}")
+          print(f"Vision frames: {visual['frames_analyzed']}")
+          print(f"Diarization status: {diarization['status']}")
+          PY
