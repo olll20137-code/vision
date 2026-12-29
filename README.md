@@ -28,7 +28,7 @@ Voxa Vision is an evidence-first video research backend built as one multilingua
 
 ## Run locally
 
-Requires Python 3.11 or newer and FFmpeg/ffprobe. To enable local speaker diarization, install NVIDIA NeMo-Speech.cpp using its official installer (`curl -fsSL https://github.com/NVIDIA/NeMo-Speech.cpp/raw/main/scripts/install.sh | sh`). Voxa uses the indexed Sortformer model selected by the installed runtime; the runtime downloads the public model on first use. The current NeMo-Speech.cpp CLI documents standalone RTTM output and model defaults; V2 supports up to four speakers and V3 up to eight. Model selection can be configured through the runtime's supported options. Diarization can be left unavailable without affecting ASR.
+Requires Python 3.11 or newer and FFmpeg/ffprobe. The Docker image includes the CPU build of NVIDIA NeMo-Speech.cpp v0.4.0, installed from its official release archive with SHA-256 verification. Its indexed Sortformer diarization model is downloaded on first use and cached in the persistent `/app/data/models/nemo-speech` volume; the first diarization job therefore needs internet access and may take longer. Outside Docker, install the runtime with NVIDIA's official installer (`curl -fsSL https://github.com/NVIDIA/NeMo-Speech.cpp/raw/main/scripts/install.sh | sh`). Voxa uses the runtime's default local Sortformer model and RTTM output; current model families support up to four speakers (V2) or eight (V3). Speaker labels are recording-local, not real-world identities. If the runtime is unavailable, diarization is reported as unavailable without blocking ASR.
 
 ```bash
 python -m venv .venv
