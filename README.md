@@ -38,7 +38,7 @@ export VOXA_VISION_MODEL=microsoft/Florence-2-base-ft
 uvicorn voxa_vision.api:app --reload
 ```
 
-Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. You can create a research session, reopen a saved session from the session selector, attach existing job IDs, remove a job link from a session without deleting the original job or media, and view the session's completed clips and pending jobs. The saved-session list shows completed and total job counts. When a session is active, new uploads are automatically attached to it. Each clip remains an independent evidence source; session grouping does not perform cross-video identity matching. Select a media file and language; Voxa uploads it, polls the job status, and exposes the evidence JSON download when processing completes. If `VOXA_VISION_API_KEY` is set, enter that key in the interface; it is held only in the page and sent in request headers. In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
+Open `http://127.0.0.1:8000/` in a browser to use the built-in interface. Submit either one media file or one supported video URL, and choose English, Russian, or Thai. File uploads enter the local processing queue. Wikimedia Commons File: URLs can be acquired through the official Commons API; other recognized platform URLs are recorded for source assessment and remain `awaiting_media_access` until you provide an authorized media file. The interface polls job status and exposes the evidence JSON download when processing completes. You can create a research session, reopen a saved session from the session selector, attach existing job IDs, remove a job link from a session without deleting the original job or media, and view the session's completed clips and pending jobs. The saved-session list shows completed and total job counts. When a session is active, new jobs are automatically attached to it. Each clip remains an independent evidence source; session grouping does not perform cross-video identity matching. If `VOXA_VISION_API_KEY` is set, enter that key in the interface; it is held only in the page and sent in request headers. In another terminal, start the worker with `voxa-worker`. Use `voxa-worker --once` to process at most one queued job. Run one worker process per SQLite database.
 
 ## Run with Docker
 
@@ -50,7 +50,7 @@ Install Docker Engine with the Compose plugin (or Docker Desktop), then run:
 cp .env.example .env
 ```
 
-Edit `.env` and replace `VOXA_VISION_API_KEY` with a long random secret. Do not publish or commit the `.env` file. Then build and start Voxa:
+Edit `.env` and replace `VOXA_VISION_API_KEY` with a long random secret. The example also enables local Florence-2 frame analysis with `VOXA_VISION_MODEL=microsoft/Florence-2-base-ft`; the model weights are downloaded on first processing and require additional disk, memory, and startup time. You can override the model setting or leave it blank to disable visual inference. Do not publish or commit the `.env` file. Then build and start Voxa:
 
 ```bash
 docker compose up --build -d
@@ -69,7 +69,7 @@ For a completed job, `GET /v1/jobs/{job_id}/context?at_seconds=12.5&radius_secon
 ## API
 
 - `GET /health`
-- `POST /v1/jobs` with JSON: `{"url":"https://commons.wikimedia.org/wiki/File:Example.webm"}` queues a Wikimedia Commons acquisition attempt. Other supported platform URLs create source-assessment jobs only.
+- `POST /v1/jobs` accepts JSON with `url` and optional `language` (`en`, `ru`, or `th`, default `en`): `{"url":"https://commons.wikimedia.org/wiki/File:Example.webm","language":"ru"}` queues a Wikimedia Commons acquisition attempt using the selected language. Other supported platform URLs create source-assessment jobs only.
 - `POST /v1/uploads` accepts multipart fields `file` and `language` (`en`, `ru`, or `th`).
 - `GET /v1/jobs/{job_id}` returns the latest status and metadata, including analysis results when completed.
 - `GET /v1/jobs/{job_id}/evidence` returns a portable, ChatGPT-facing evidence handoff after processing completes, keeping modalities separate and carrying explicit interpretation limits, including bounded context windows around visual-change anchors and structured, modality-separated scene-evidence summaries. `GET /v1/jobs/{job_id}/frames/{frame_index}` serves one successfully analyzed source frame for authenticated review and rejects paths outside that job's result directory. The browser session comparison view loads these source frames as previews for returned visual candidates, using the configured API key header rather than exposing filesystem paths.
