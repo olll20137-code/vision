@@ -740,3 +740,20 @@ def test_research_session_real_storage_api_round_trip(tmp_path, monkeypatch):
         assert refreshed_session["title"] == "Renamed SQLite integration"
         assert refreshed_session["job_count"] == 1
         assert refreshed_session["pending_count"] == 1
+
+
+
+def test_tiktok_url_is_queued_for_private_cobalt_acquisition(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "tiktok.sqlite3"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/jobs",
+            json={"url": "https://www.tiktok.com/@creator/video/1234567890", "language": "ru"},
+        )
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["platform"] == "tiktok"
+    assert payload["status"] == "queued"
+    assert payload["media_accessible"] is False
+    assert payload["metadata"]["media_acquisition"] == "cobalt_tiktok_api"
+    assert payload["metadata"]["language"] == "ru"
