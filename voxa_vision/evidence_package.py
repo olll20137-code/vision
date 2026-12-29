@@ -22,6 +22,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
         "Speaker labels are recording-local and do not identify real-world people.",
         "Pitch, RMS, pauses, and speech-rate measurements are acoustic features, not reliable emotion or intent labels.",
         "Subtitle/ASR text differences do not by themselves establish which source is correct.",
+        "OCR text is a potentially imperfect reading of sampled frames, not verified subtitles or proof of spoken words.",
         "Evidence context windows group timeline items by timestamp proximity only; they do not establish semantic relationships.",
         "Scene evidence summaries are structured collections of source observations, not semantic scene descriptions or action recognition.",
         "Recurring object links reuse heuristic track IDs within one recording; speaker links reuse diarization labels within one recording. Neither establishes real-world identity or identity across files.",
@@ -53,6 +54,7 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
             "prosody_features": analysis.get("prosody_features"),
             "visual_analysis": analysis.get("visual_analysis"),
             "visual_analysis_status": visual_status,
+            "screen_text_ocr": analysis.get("screen_text_ocr", {"status": "not_started", "frame_results": []}),
             "scene_detection": analysis.get("scene_detection", {"status": "not_started", "events": []}),
             "visual_change_events": analysis.get("visual_change_events", []),
             "visual_object_sequences": analysis.get("visual_object_sequences", []),
@@ -64,8 +66,8 @@ def build_evidence_package(job: dict[str, Any]) -> dict[str, Any]:
         },
         "limitations": limitations,
         "chatgpt_instructions": (
-            "Analyze only the evidence supplied in this package. Keep audio, subtitle, "
-            "and visual sources distinct. Attach timestamps and source modalities to "
+            "Analyze only the evidence supplied in this package. Keep audio, subtitle, OCR, "
+            "and visual sources distinct. Treat OCR as uncertain sampled-frame text, not speech. Attach timestamps and source modalities to "
             "specific observations. Separate direct observations from interpretations. "
             "Do not infer identity, emotion, intent, causation, or continuous motion "
             "unless the supplied evidence genuinely supports it. Treat context windows "
