@@ -2,6 +2,10 @@ name: Full media inference smoke test
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["feat/multilingual-asr-core"]
+    paths:
+      - ".github/workflows/full-media-smoke.yml"
 
 permissions:
   contents: read
@@ -13,6 +17,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Build Voxa image
         uses: docker/build-push-action@v6
