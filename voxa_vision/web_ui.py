@@ -343,6 +343,40 @@ async function refreshSession(){
   };
 }
 function showStatus(message){statusBox.textContent=message;}
+function uploadFile(file,language){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open("POST","/v1/uploads");
+    const key=keyInput.value.trim();
+    if(key)xhr.setRequestHeader("X-API-Key",key);
+    xhr.upload.addEventListener("progress",event=>{
+      if(event.lengthComputable){
+        const percent=Math.round(event.loaded/event.total*100);
+        const loaded=(event.loaded/1024/1024).toFixed(1);
+        const total=(event.total/1024/1024).toFixed(1);
+        showStatus("Uploading "+file.name+" — "+percent+"% ("+loaded+" of "+total+" MB)\nDo not close this page until the upload finishes.");
+      }else{
+        showStatus("Uploading "+file.name+" — "+(event.loaded/1024/1024).toFixed(1)+" MB sent…");
+      }
+    });
+    xhr.addEventListener("load",()=>{
+      let data;
+      try{data=JSON.parse(xhr.responseText||"{}");}
+      catch{reject(new Error("Voxa returned an unreadable upload response (HTTP "+xhr.status+")."));return;}
+      if(xhr.status<200||xhr.status>=300){
+        reject(new Error("Upload failed ("+xhr.status+"): "+(data.detail||xhr.responseText||"Unknown server error")));
+        return;
+      }
+      resolve(data);
+    });
+    xhr.addEventListener("error",()=>reject(new Error("The upload connection was interrupted. Check the network and try again.")));
+    xhr.addEventListener("abort",()=>reject(new Error("The upload was cancelled.")));
+    xhr.addEventListener("timeout",()=>reject(new Error("The upload timed out. Try a smaller file or a more stable connection.")));
+    const data=new FormData();
+    data.append("file",file);data.append("language",language);
+    xhr.send(data);
+  });
+}
 async function poll(jobId){
   let consecutiveErrors=0;
   for(;;){
@@ -407,18 +441,16 @@ form.addEventListener("submit",async event=>{
   }
   submitButton.disabled=true;downloadBox.replaceChildren();
   try{
-    let response;
+    let job;
     if(file){
-      showStatus("Uploading "+file.name+" …");
-      const data=new FormData();
-      data.append("file",file);data.append("language",language);
-      response=await fetch("/v1/uploads",{method:"POST",headers:headers(),body:data});
+      showStatus("Preparing upload of "+file.name+"…");
+      job=await uploadFile(file,language);
     }else{
       showStatus("Submitting video URL …");
-      response=await fetch("/v1/jobs",{method:"POST",headers:{...headers(),"Content-Type":"application/json"},body:JSON.stringify({url:mediaUrl,language})});
+      const response=await fetch("/v1/jobs",{method:"POST",headers:{...headers(),"Content-Type":"application/json"},body:JSON.stringify({url:mediaUrl,language})});
+      if(!response.ok)throw new Error("Job submission failed ("+response.status+"): "+await response.text());
+      job=await response.json();
     }
-    if(!response.ok)throw new Error("Job submission failed ("+response.status+"): "+await response.text());
-    const job=await response.json();
     if(activeSessionId){
       await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/jobs/"+encodeURIComponent(job.job_id),{method:"POST"});
       sessionState.textContent="Job "+job.job_id+" added to the active session.";
