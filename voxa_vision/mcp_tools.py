@@ -5,13 +5,16 @@ from typing import Any
 from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from .evidence_package import build_evidence_package
 from .sources import assess_video_url
 from .storage import get_job, insert_job, utc_now
 
 SUPPORTED_LANGUAGES = {"en", "ru", "th"}
-mcp = FastMCP("Voxa Vision", streamable_http_path="/mcp")
+import os
+_ALLOWED_HOSTS = [item.strip() for item in os.getenv("VOXA_MCP_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*,testserver").split(",") if item.strip()]
+mcp = FastMCP("Voxa Vision", streamable_http_path="/mcp", transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=_ALLOWED_HOSTS, allowed_origins=[]))
 
 
 def _sanitize(value: Any) -> Any:
