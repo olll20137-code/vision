@@ -1,4 +1,4 @@
-"""Authorized public-media acquisition from Wikimedia Commons."""
+"""Authorized public-media acquisition from supported public sources."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,70 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 
 COMMONS_HOST = "commons.wikimedia.org"
+
+def download_youtube_media(
+    page_url: str,
+    destination: str | Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    timeout: float = 30.0,
+) -> tuple[Path, int]:
+    """Download one publicly accessible YouTube video without cookies or playlist expansion.
+
+    This intentionally does not bypass sign-in, age, region, paywall, or other
+    access controls. yt-dlp is restricted to YouTube URLs and one video.
+    """
+    parsed = urlparse(page_url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not (
+        host == "youtube.com" or host.endswith(".youtube.com") or host == "youtu.be"
+    ):
+        raise ValueError("Only public HTTPS YouTube video URLs are supported.")
+
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise RuntimeError("YouTube support is not installed in this Voxa build.") from exc
+
+    target = Path(destination)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    output_template = str(target.with_suffix("")) + ".%(ext)s"
+    options = {
+        "format": "best[height<=1080]/best",
+        "outtmpl": output_template,
+        "noplaylist": True,
+        "max_downloads": 1,
+        "max_filesize": max_bytes,
+        "socket_timeout": timeout,
+        "retries": 2,
+        "fragment_retries": 2,
+        "quiet": True,
+        "no_warnings": True,
+        "restrictfilenames": True,
+        "overwrites": True,
+    }
+    try:
+        with yt_dlp.YoutubeDL(options) as downloader:
+            info = downloader.extract_info(page_url, download=True)
+            if info is None or info.get("_type") == "playlist":
+                raise ValueError("YouTube did not return a single downloadable video.")
+        candidates = [
+            path for path in target.parent.glob(target.stem + ".*")
+            if path.is_file() and path != target
+        ]
+        if not candidates:
+            raise RuntimeError("YouTube download completed without producing a media file.")
+        media_path = max(candidates, key=lambda path: path.stat().st_size)
+        size = media_path.stat().st_size
+        if size <= 0 or size > max_bytes:
+            media_path.unlink(missing_ok=True)
+            raise ValueError("Downloaded YouTube media is empty or exceeds the configured size limit.")
+        return media_path, size
+    except Exception:
+        for path in target.parent.glob(target.stem + ".*"):
+            if path.is_file():
+                path.unlink(missing_ok=True)
+        raise
 UPLOAD_HOST = "upload.wikimedia.org"
 USER_AGENT = "VoxaVision/0.1 (public-media research; contact: project maintainer)"
 DEFAULT_MAX_BYTES = 500 * 1024 * 1024
