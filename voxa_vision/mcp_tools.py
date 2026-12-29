@@ -46,7 +46,7 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
         return {"error": "unsupported_source", "message": str(exc)}
 
     job_id = str(uuid4())
-    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube"}
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"}
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
@@ -59,6 +59,8 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
             if source.platform == "wikimedia_commons"
             else "Public YouTube URL accepted for single-video retrieval; platform access will be verified by the worker."
             if source.platform == "youtube"
+            else "TikTok URL accepted for retrieval through the configured private Cobalt instance; access and media availability will be verified by the worker."
+            if source.platform == "tiktok"
             else "Direct HTTPS media URL accepted for guarded retrieval; media bytes are not yet verified."
             if source.platform == "direct_media"
             else source.explanation
@@ -68,7 +70,7 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
             "stage": "queued" if can_acquire else "source_assessment",
             "language": language,
             **({"result_dir": str(Path(os.getenv("VOXA_RESULT_DIR", "./data/results")) / job_id)} if can_acquire else {}),
-            **({"media_acquisition": "wikimedia_commons_api" if source.platform == "wikimedia_commons" else "yt_dlp_public_video" if source.platform == "youtube" else "direct_https_url"} if can_acquire else {}),
+            **({"media_acquisition": "wikimedia_commons_api" if source.platform == "wikimedia_commons" else "yt_dlp_public_video" if source.platform == "youtube" else "cobalt_tiktok_api" if source.platform == "tiktok" else "direct_https_url"} if can_acquire else {}),
         },
     }
     insert_job(job)
