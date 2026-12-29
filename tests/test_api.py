@@ -559,6 +559,88 @@ def test_session_comparison_real_storage_api_round_trip(tmp_path, monkeypatch):
     }
     assert payload["session"]["session_id"] == session_id
 
+
+def test_session_comparison_keeps_visual_observations_clip_local(tmp_path, monkeypatch):
+    """Visual category candidates retain source-clip timestamps and nearby context."""
+    from voxa_vision import api, storage
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "visual-session.sqlite3"))
+    storage.initialize_database()
+    for job_id, created_at in (
+        ("visual-clip-a", "2026-12-29T00:00:00+00:00"),
+        ("visual-clip-b", "2026-12-29T00:01:00+00:00"),
+    ):
+        storage.insert_job({
+            "job_id": job_id,
+            "status": "completed",
+            "platform": "upload",
+            "source_url": f"uploaded://{job_id}.mp4",
+            "access_mode": "direct_upload",
+            "media_accessible": True,
+            "explanation": "Uploaded visual comparison test media",
+            "created_at": created_at,
+            "metadata": {"language": "en", "analysis_result": {"test_marker": job_id}},
+        })
+
+    def evidence_package(job):
+        marker = job["metadata"]["analysis_result"]["test_marker"]
+        timestamp = 5.0 if marker == "visual-clip-a" else 45.0
+        return {
+            "job": {"language": "en"},
+            "evidence": {
+                "transcript": {"language": "en", "segments": []},
+                "visual_analysis": {
+                    "status": "completed",
+                    "frame_results": [{
+                        "status": "completed",
+                        "timestamp_seconds": timestamp,
+                        "caption": "A red car beside a quiet street",
+                        "objects": [{
+                            "label": "Car",
+                            "bbox_xyxy": [10.0, 20.0, 80.0, 90.0],
+                        }],
+                    }],
+                },
+                "evidence_timeline": [{
+                    "timeline_index": 0,
+                    "modality": "audio",
+                    "evidence_type": "asr_segment",
+                    "timestamp_seconds": timestamp + 1.0,
+                    "end_seconds": timestamp + 2.0,
+                    "content": f"clip-specific audio {marker}",
+                    "source": "asr",
+                }],
+            },
+        }
+
+    monkeypatch.setattr(api, "build_evidence_package", evidence_package)
+
+    with TestClient(app) as client:
+        created = client.post("/v1/sessions", json={"title": "Visual clip comparison"})
+        assert created.status_code == 200
+        session_id = created.json()["session_id"]
+        for job_id in ("visual-clip-a", "visual-clip-b"):
+            attached = client.post(f"/v1/sessions/{session_id}/jobs/{job_id}")
+            assert attached.status_code == 200
+
+        response = client.get(f"/v1/sessions/{session_id}/comparison")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["visual_candidate_count"] == 1
+    candidate = payload["visual_observation_candidates"][0]
+    assert candidate["normalized_label"] == "car"
+    assert candidate["identity_status"] == "category_match_only"
+    observations = candidate["observations"]
+    assert {item["job_id"] for item in observations} == {
+        "visual-clip-a", "visual-clip-b"
+    }
+    assert {item["timestamp_seconds"] for item in observations} == {5.0, 45.0}
+    for item in observations:
+        assert item["timestamp_scope"] == "source_clip_local"
+        assert len(item["temporal_context"]) == 1
+        assert item["temporal_context"][0]["content"].endswith(item["job_id"])
+
 def test_research_session_real_storage_api_round_trip(tmp_path, monkeypatch):
     """Exercise session endpoints against SQLite instead of mocked storage calls."""
     from voxa_vision import storage
