@@ -155,17 +155,42 @@ def extract_media(
         selected = selected[:max_frames]
         for frame_index, timestamp in enumerate(selected):
             frame_path = destination / f"frame_{frame_index:05d}_{timestamp:010.3f}s.jpg"
-            _run([
-                ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                "-ss", f"{timestamp:.3f}", "-i", str(Path(info.path)),
+            input_path = str(Path(info.path))
+            output_args = [
                 "-map", "0:v:0", "-frames:v", "1",
                 "-c:v", "mjpeg", "-threads", "1", "-strict", "unofficial",
-                "-pix_fmt", "yuvj420p", "-q:v", "3",
-                str(frame_path),
-            ], timeout_seconds)
+                "-pix_fmt", "yuvj420p", "-q:v", "3", str(frame_path),
+            ]
+            fast_seek = [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", f"{timestamp:.3f}", "-i", input_path, *output_args,
+            ]
+            accurate_seek = [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                "-i", input_path, "-ss", f"{timestamp:.3f}", *output_args,
+            ]
+            first_error: str | None = None
+            try:
+                _run(fast_seek, timeout_seconds)
+            except MediaExtractionError as exc:
+                first_error = str(exc)
+            if not frame_path.is_file() or frame_path.stat().st_size == 0:
+                # A fast input-side seek can land on an unusable timestamp for
+                # some containers. Retry with accurate output-side seeking.
+                try:
+                    frame_path.unlink(missing_ok=True)
+                    _run(accurate_seek, timeout_seconds)
+                except MediaExtractionError as exc:
+                    detail = str(exc)
+                    if first_error:
+                        detail = f"fast seek: {first_error}; accurate seek: {detail}"
+                    raise MediaExtractionError(
+                        f"Could not extract frame at {timestamp:.3f}s: {detail}"
+                    ) from exc
             if not frame_path.is_file() or frame_path.stat().st_size == 0:
                 raise MediaExtractionError(
-                    f"FFmpeg did not produce the expected frame at {timestamp:.3f}s."
+                    f"FFmpeg did not produce the expected frame at {timestamp:.3f}s "
+                    "after fast and accurate seek attempts."
                 )
             frames.append(ExtractedFrame(timestamp_seconds=timestamp, path=str(frame_path.resolve())))
 
