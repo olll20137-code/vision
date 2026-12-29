@@ -95,7 +95,7 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     job_id = str(uuid4())
-    can_acquire = source.platform == "wikimedia_commons"
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media"}
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
@@ -104,7 +104,11 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         "access_mode": source.access_mode,
         "media_accessible": False,
         "explanation": (
-            "Wikimedia Commons file page accepted for authorized public-media acquisition."
+            (
+                "Wikimedia Commons file page accepted for authorized public-media acquisition."
+                if source.platform == "wikimedia_commons"
+                else "Direct HTTPS media URL accepted for guarded retrieval; media bytes are not yet verified."
+            )
             if can_acquire else source.explanation
         ),
         "created_at": utc_now().isoformat(),
@@ -113,7 +117,11 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
             "core_version": __version__,
             "language": request.language,
             **({"result_dir": str(RESULT_ROOT / job_id),
-                "media_acquisition": "wikimedia_commons_api"} if can_acquire else {}),
+                "media_acquisition": (
+                    "wikimedia_commons_api"
+                    if source.platform == "wikimedia_commons"
+                    else "direct_https_url"
+                )} if can_acquire else {}),
         },
     }
     insert_job(job)
