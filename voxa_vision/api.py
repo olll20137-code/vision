@@ -293,6 +293,67 @@ async def read_job_context(
 
 
 @app.get(
+    "/v1/jobs/{job_id}/moments",
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_job_moments(job_id: str) -> dict:
+    """List detected temporal context windows for navigating a completed clip."""
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="Moment navigation is available only after processing is completed.")
+    analysis = (job.get("metadata") or {}).get("result")
+    if not isinstance(analysis, dict):
+        raise HTTPException(status_code=409, detail="Completed job has no analysis result.")
+    windows = analysis.get("evidence_context_windows")
+    if not isinstance(windows, list):
+        raise HTTPException(status_code=409, detail="Detected context windows are not available for this job.")
+    summaries = analysis.get("scene_evidence_summaries")
+    summary_by_id = {
+        item.get("summary_id"): item
+        for item in summaries if isinstance(item, dict)
+    } if isinstance(summaries, list) else {}
+    moments = []
+    for window in windows:
+        if not isinstance(window, dict):
+            continue
+        summary = summary_by_id.get(window.get("window_id"), {})
+        indices = window.get("timeline_indices")
+        visual = summary.get("visual_observations", {}) if isinstance(summary, dict) else {}
+        audio = summary.get("audio_observations", {}) if isinstance(summary, dict) else {}
+        subtitles = summary.get("subtitle_observations", []) if isinstance(summary, dict) else []
+        moments.append({
+            "moment_id": window.get("window_id"),
+            "start_seconds": window.get("start_seconds"),
+            "end_seconds": window.get("end_seconds"),
+            "anchor_count": len(window.get("anchors", [])),
+            "anchors": window.get("anchors", []),
+            "evidence_count": len(indices) if isinstance(indices, list) else 0,
+            "visual_caption_count": len(visual.get("frame_captions", [])),
+            "object_detection_count": len(visual.get("object_detections", [])),
+            "visual_change_count": len(visual.get("sampled_frame_changes", [])),
+            "scene_cut_count": len(visual.get("candidate_scene_cuts", [])),
+            "transcript_count": len(audio.get("transcript_segments", [])),
+            "speaker_turn_count": len(audio.get("speaker_turns", [])),
+            "subtitle_count": len(subtitles),
+            "truncated": bool(window.get("truncated", False)),
+            "omitted_window_count": int(window.get("omitted_window_count", 0) or 0),
+            "interpretation_limit": window.get("interpretation_limit"),
+        })
+    return _sanitize_result({
+        "job_id": job_id,
+        "duration_seconds": analysis.get("duration_seconds"),
+        "moment_count": len(moments),
+        "moments": moments,
+        "interpretation_limit": (
+            "Moments are candidate windows around sampled-frame changes or candidate scene cuts. "
+            "They are navigation aids based on timestamps, not confirmed semantic scenes or actions."
+        ),
+    })
+
+
+@app.get(
     "/v1/jobs/{job_id}/evidence",
     dependencies=[Depends(verify_api_key)],
 )
