@@ -23,15 +23,17 @@ small{opacity:.75}
 <body>
 <main>
 <h1>Voxa Vision</h1>
-<p>Upload a video or audio file, choose the transcription language, and receive a timestamped evidence package when processing finishes.</p>
+<p>Upload a media file or submit a supported video URL. Choose the spoken language to start the analysis job.</p>
 <form id="job-form">
-<label for="file">Media file</label>
-<input id="file" name="file" type="file" accept="video/*,audio/*" required>
+<label for="media-url">Video URL (optional when uploading a file)</label>
+<input id="media-url" type="url" placeholder="https://…">
+<label for="file">Media file (optional when submitting a URL)</label>
+<input id="file" name="file" type="file" accept="video/*,audio/*">
 <label for="language">Spoken language</label>
 <select id="language" name="language"><option value="en">English</option><option value="ru">Русский</option><option value="th">ไทย</option></select>
 <label for="api-key">API key <small>(only needed when the server has authentication enabled)</small></label>
 <input id="api-key" type="password" autocomplete="off" placeholder="Optional API key">
-<button id="submit" type="submit">Upload and analyze</button>
+<button id="submit" type="submit">Submit and analyze</button>
 </form>
 <section id="research-session">
 <h2>Research session</h2>
@@ -387,21 +389,32 @@ async function poll(jobId){
 form.addEventListener("submit",async event=>{
   event.preventDefault();
   const file=document.getElementById("file").files[0];
-  if(!file)return;
+  const mediaUrl=document.getElementById("media-url").value.trim();
+  const language=document.getElementById("language").value;
+  if(Boolean(file)===Boolean(mediaUrl)){
+    showStatus("Choose either one media file or one video URL.");
+    return;
+  }
   submitButton.disabled=true;downloadBox.replaceChildren();
-  showStatus("Uploading "+file.name+" …");
   try{
-    const data=new FormData();
-    data.append("file",file);data.append("language",document.getElementById("language").value);
-    const response=await fetch("/v1/uploads",{method:"POST",headers:headers(),body:data});
-    if(!response.ok)throw new Error("Upload failed ("+response.status+"): "+await response.text());
+    let response;
+    if(file){
+      showStatus("Uploading "+file.name+" …");
+      const data=new FormData();
+      data.append("file",file);data.append("language",language);
+      response=await fetch("/v1/uploads",{method:"POST",headers:headers(),body:data});
+    }else{
+      showStatus("Submitting video URL …");
+      response=await fetch("/v1/jobs",{method:"POST",headers:{...headers(),"Content-Type":"application/json"},body:JSON.stringify({url:mediaUrl,language})});
+    }
+    if(!response.ok)throw new Error("Job submission failed ("+response.status+"): "+await response.text());
     const job=await response.json();
     if(activeSessionId){
       await requestJson("/v1/sessions/"+encodeURIComponent(activeSessionId)+"/jobs/"+encodeURIComponent(job.job_id),{method:"POST"});
-      sessionState.textContent="Uploaded job "+job.job_id+" added to the active session.";
+      sessionState.textContent="Job "+job.job_id+" added to the active session.";
       await refreshSession();
     }
-    showStatus("Upload received. Job: "+job.job_id+"\nWaiting for worker…");
+    showStatus("Job submitted. Job: "+job.job_id+"\nWaiting for worker or source-access assessment…");
     await poll(job.job_id);
     if(activeSessionId)await refreshSession();
   }catch(error){showStatus(error.message);}
