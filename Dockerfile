@@ -9,6 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg bash ca-certificates curl tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus tesseract-ocr-tha \
+    && tesseract --list-langs | grep -Fx eng \
+    && tesseract --list-langs | grep -Fx rus \
+    && tesseract --list-langs | grep -Fx tha \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
