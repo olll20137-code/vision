@@ -160,7 +160,7 @@ def run_worker_once() -> bool:
         if media_path is None and job["platform"] == "youtube":
             upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
             media_path = upload_root / f"{job['job_id']}.media"
-            _, downloaded_bytes = download_youtube_media(
+            media_path, downloaded_bytes = download_youtube_media(
                 job["source_url"],
                 media_path,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
