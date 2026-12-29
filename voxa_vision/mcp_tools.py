@@ -22,7 +22,7 @@ def _sanitize(value: Any) -> Any:
             if key in {"media_path", "result_dir"}:
                 continue
             if key in {"path", "image_path"} and isinstance(item, str):
-                result[key] = item.rsplit("/", 1)[-1].rsplit("\\\\", 1)[-1]
+                result[key] = item.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
             else:
                 result[key] = _sanitize(item)
         return result
