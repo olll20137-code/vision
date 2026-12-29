@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from . import __version__
 from .models import CreateJobRequest, JobResponse
@@ -17,6 +17,7 @@ from .evidence_package import build_evidence_package
 from .sources import assess_video_url
 from .storage import (attach_job_to_session, detach_job_from_session, create_research_session, get_job, get_research_session, initialize_database, list_research_sessions, insert_job, utc_now)
 from .web_ui import INDEX_HTML
+from .mcp_tools import mcp
 
 
 MAX_UPLOAD_BYTES = int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024)))
@@ -34,7 +35,8 @@ async def verify_api_key(x_api_key: str | None = Header(default=None)) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
-    yield
+    async with mcp.session_manager.run():
+        yield
 
 
 app = FastAPI(
@@ -43,6 +45,30 @@ app = FastAPI(
     description="Evidence-first video analysis API with a SQLite-backed media queue.",
     lifespan=lifespan,
 )
+
+
+
+
+@app.middleware("http")
+async def protect_mcp_endpoint(request, call_next):
+    """Require a dedicated bearer key for the remote MCP interface."""
+    if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
+        expected = os.getenv("VOXA_MCP_API_KEY", "")
+        if not expected:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "MCP authentication is not configured."},
+            )
+        supplied = request.headers.get("authorization", "")
+        prefix = "Bearer "
+        token = supplied[len(prefix):] if supplied.startswith(prefix) else ""
+        if not token or not hmac.compare_digest(token, expected):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid bearer token."},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return await call_next(request)
 
 
 def _sanitize_result(value):
@@ -596,3 +622,25 @@ async def download_session_evidence(session_id: str) -> Response:
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# Keep the MCP endpoint at /mcp while preserving the existing REST API routes.
+# The host FastAPI lifespan starts the MCP session manager above.
+from mcp.server.transport_security import TransportSecuritySettings
+
+_mcp_allowed_hosts = [
+    item.strip()
+    for item in os.getenv(
+        "VOXA_MCP_ALLOWED_HOSTS",
+        "localhost:*,127.0.0.1:*,testserver",
+    ).split(",")
+    if item.strip()
+]
+_mcp_asgi_app = mcp.streamable_http_app(
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=_mcp_allowed_hosts,
+        allowed_origins=[],
+    )
+)
+app.mount("/", _mcp_asgi_app)
