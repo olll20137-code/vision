@@ -94,3 +94,78 @@ def test_commons_download_rejects_oversized_file(tmp_path, monkeypatch):
             max_bytes=5,
         )
     assert not (tmp_path / "too-large.webm").exists()
+
+
+def test_direct_media_download_checks_dns_type_and_size(tmp_path, monkeypatch):
+    import socket
+
+    monkeypatch.setattr(
+        acquisition.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+    response = FakeResponse(
+        b"valid-media-bytes",
+        "https://cdn.example.net/clip.mp4",
+        {"Content-Length": "17", "Content-Type": "video/mp4"},
+    )
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return response
+
+    monkeypatch.setattr(acquisition, "build_opener", lambda *args: FakeOpener())
+    target, size = acquisition.download_direct_media(
+        "https://cdn.example.net/clip.mp4", tmp_path / "clip.mp4"
+    )
+    assert target.read_bytes() == b"valid-media-bytes"
+    assert size == 17
+
+
+def test_direct_media_download_rejects_private_dns(tmp_path, monkeypatch):
+    import socket
+    import pytest
+
+    monkeypatch.setattr(
+        acquisition.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
+        ],
+    )
+    with pytest.raises(ValueError, match="private or non-public"):
+        acquisition.download_direct_media(
+            "https://cdn.example.net/clip.mp4", tmp_path / "clip.mp4"
+        )
+    assert not (tmp_path / "clip.mp4").exists()
+
+
+def test_direct_media_download_rejects_non_media_content_type(tmp_path, monkeypatch):
+    import socket
+    import pytest
+
+    monkeypatch.setattr(
+        acquisition.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+    response = FakeResponse(
+        b"not media",
+        "https://cdn.example.net/clip.mp4",
+        {"Content-Type": "text/html"},
+    )
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return response
+
+    monkeypatch.setattr(acquisition, "build_opener", lambda *args: FakeOpener())
+    with pytest.raises(ValueError, match="not a supported media"):
+        acquisition.download_direct_media(
+            "https://cdn.example.net/clip.mp4", tmp_path / "clip.mp4"
+        )
+    assert not (tmp_path / "clip.mp4").exists()
