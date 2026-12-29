@@ -389,3 +389,97 @@ def test_read_job_frame_rejects_paths_outside_result_dir(tmp_path, monkeypatch):
     with TestClient(app) as client:
         response = client.get("/v1/jobs/job-123/frames/0")
     assert response.status_code == 404
+
+def test_research_session_mutation_endpoints(monkeypatch):
+    from voxa_vision import api
+
+    calls = []
+    monkeypatch.setattr(api, "create_research_session",
+        lambda session_id, title, created_at: calls.append(("create", session_id, title)))
+    monkeypatch.setattr(api, "rename_research_session",
+        lambda session_id, title: calls.append(("rename", session_id, title)) or True)
+    monkeypatch.setattr(api, "attach_job_to_session",
+        lambda session_id, job_id, attached_at: calls.append(("attach", session_id, job_id)) or True)
+    monkeypatch.setattr(api, "detach_job_from_session",
+        lambda session_id, job_id: calls.append(("detach", session_id, job_id)) or True)
+
+    with TestClient(app) as client:
+        created = client.post("/v1/sessions", json={"title": "  Cross-video study  "})
+        session_id = created.json()["session_id"]
+        renamed = client.patch(f"/v1/sessions/{session_id}", json={"title": "Updated study"})
+        attached = client.post(f"/v1/sessions/{session_id}/jobs/job-a")
+        detached = client.delete(f"/v1/sessions/{session_id}/jobs/job-a")
+
+    assert created.status_code == 200
+    assert created.json()["title"] == "Cross-video study"
+    assert renamed.status_code == 200
+    assert attached.status_code == 200
+    assert detached.status_code == 200
+    assert [item[0] for item in calls] == ["create", "rename", "attach", "detach"]
+
+
+def test_session_evidence_keeps_clips_separate_and_lists_pending_jobs(monkeypatch):
+    from voxa_vision import api
+
+    monkeypatch.setattr(api, "get_research_session", lambda session_id: {
+        "session_id": session_id,
+        "title": "Two-clip study",
+        "created_at": "2026-12-29T00:00:00+00:00",
+        "jobs": [
+            {"job_id": "clip-a", "status": "completed", "platform": "upload",
+             "source_url": "uploaded://a"},
+            {"job_id": "clip-b", "status": "processing", "platform": "upload",
+             "source_url": "uploaded://b"},
+        ],
+    })
+    monkeypatch.setattr(api, "build_evidence_package", lambda job: {
+        "job": {"language": "en"},
+        "evidence": {"transcript": [{"text": "hello", "timestamp_seconds": 1.0}]},
+        "limitations": ["Recording-local timestamps."],
+    })
+
+    with TestClient(app) as client:
+        response = client.get("/v1/sessions/session-a/evidence")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["clip_count"] == 1
+    assert payload["clips"][0]["job_id"] == "clip-a"
+    assert payload["clips"][0]["evidence"]["transcript"][0]["timestamp_seconds"] == 1.0
+    assert payload["pending_jobs"] == [{"job_id": "clip-b", "status": "processing"}]
+    assert "independent recording" in payload["cross_video_identity_policy"]
+
+
+def test_session_comparison_combines_text_and_visual_candidates(monkeypatch):
+    from voxa_vision import api, session_comparison, visual_session_comparison
+
+    monkeypatch.setattr(api, "get_research_session", lambda session_id: {
+        "session_id": session_id,
+        "title": "Comparison",
+        "created_at": "2026-12-29T00:00:00+00:00",
+        "jobs": [
+            {"job_id": "clip-a", "status": "completed", "platform": "upload",
+             "source_url": "uploaded://a"},
+            {"job_id": "clip-b", "status": "queued", "platform": "upload",
+             "source_url": "uploaded://b"},
+        ],
+    })
+    monkeypatch.setattr(api, "build_evidence_package", lambda job: {
+        "job": {"language": "en"},
+        "evidence": {"transcript": [{"text": "shared phrase here"}]},
+    })
+    monkeypatch.setattr(session_comparison, "build_session_comparison",
+        lambda clips: {"package_type": "voxa_session_comparison", "clip_count": len(clips)})
+    monkeypatch.setattr(visual_session_comparison, "build_visual_observation_candidates",
+        lambda clips: {"visual_observation_count": len(clips), "visual_observation_candidates": []})
+
+    with TestClient(app) as client:
+        response = client.get("/v1/sessions/session-a/comparison")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["clip_count"] == 1
+    assert payload["visual_observation_count"] == 1
+    assert payload["pending_jobs"] == [{"job_id": "clip-b", "status": "queued"}]
+    assert payload["session"]["session_id"] == "session-a"
+
