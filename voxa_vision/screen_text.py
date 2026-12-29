@@ -35,6 +35,15 @@ def extract_screen_text(frames: list[Any]) -> dict[str, Any]:
             "error": "Unsupported OCR language; allowed values are eng, rus, and tha.",
         }
 
+    if not frames:
+        return {
+            "status": "not_started",
+            "backend": "tesseract",
+            "languages": languages,
+            "frame_results": [],
+            "error": "No sampled frames were available for OCR.",
+        }
+
     try:
         import pytesseract
         from PIL import Image
