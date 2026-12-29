@@ -77,6 +77,9 @@ def test_read_job_context_returns_timestamp_bounded_evidence(monkeypatch):
     payload = response.json()
     assert payload["range_seconds"] == {"start": 4.0, "end": 6.0}
     assert payload["evidence_count"] == 2
+    assert payload["returned_count"] == 2
+    assert payload["offset"] == 0
+    assert payload["has_more"] is False
     assert [item["evidence_type"] for item in payload["evidence"]] == [
         "embedded_subtitle", "frame_caption"
     ]
@@ -86,6 +89,37 @@ def test_read_job_context_returns_timestamp_bounded_evidence(monkeypatch):
     assert "/private/" not in response.text
     assert "timestamp overlap only" in payload["interpretation_limit"]
 
+
+
+
+def test_read_job_context_paginates_evidence_without_losing_total_count(monkeypatch):
+    from voxa_vision import api
+
+    timeline = [
+        {"timestamp_seconds": float(index), "end_seconds": float(index),
+         "modality": "audio", "evidence_type": "fundamental_frequency",
+         "content": {"f0_hz": 180 + index}, "source": {}}
+        for index in range(6)
+    ]
+    monkeypatch.setattr(api, "get_job", lambda job_id: {
+        "job_id": job_id, "status": "completed",
+        "metadata": {"result": {"duration_seconds": 10, "evidence_timeline": timeline}},
+    })
+    with TestClient(app) as client:
+        first = client.get(
+            "/v1/jobs/job-123/context?at_seconds=3&radius_seconds=3&offset=0&limit=2"
+        )
+        second = client.get(
+            "/v1/jobs/job-123/context?at_seconds=3&radius_seconds=3&offset=2&limit=2"
+        )
+    assert first.status_code == second.status_code == 200
+    first_payload, second_payload = first.json(), second.json()
+    assert first_payload["evidence_count"] == second_payload["evidence_count"] == 6
+    assert first_payload["returned_count"] == second_payload["returned_count"] == 2
+    assert first_payload["has_more"] is True
+    assert second_payload["has_more"] is True
+    assert [item["timestamp_seconds"] for item in first_payload["evidence"]] == [0.0, 1.0]
+    assert [item["timestamp_seconds"] for item in second_payload["evidence"]] == [2.0, 3.0]
 
 def test_read_job_context_rejects_timestamp_after_media_duration(monkeypatch):
     from voxa_vision import api
