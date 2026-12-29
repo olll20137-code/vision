@@ -15,13 +15,14 @@ def test_create_and_read_job(tmp_path, monkeypatch) -> None:
     with TestClient(app) as client:
         created = client.post(
             "/v1/jobs",
-            json={"url": "https://www.youtube.com/watch?v=abc123"},
+            json={"url": "https://www.youtube.com/watch?v=abc123", "language": "ru"},
         )
         assert created.status_code == 202
         payload = created.json()
         assert payload["platform"] == "youtube"
         assert payload["status"] == "awaiting_media_access"
         assert payload["media_accessible"] is False
+        assert payload["metadata"]["language"] == "ru"
 
         fetched = client.get(f"/v1/jobs/{payload['job_id']}")
         assert fetched.status_code == 200
@@ -258,7 +259,9 @@ def test_browser_interface_is_served():
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "Voxa Vision" in response.text
-    assert "Upload and analyze" in response.text
+    assert "Submit and analyze" in response.text
+    assert 'id="media-url"' in response.text
+    assert "Choose either one media file or one video URL." in response.text
     assert 'value="ru"' in response.text
     assert "/v1/jobs/" in response.text
     assert "Retrying automatically" in response.text
