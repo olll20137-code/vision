@@ -1,0 +1,140 @@
+name: Speaker diarization integration test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/multilingual-asr-core"]
+    paths:
+      - ".github/workflows/diarization-smoke.yml"
+      - "Dockerfile"
+      - "voxa_vision/diarization.py"
+      - "voxa_vision/analysis.py"
+
+permissions:
+  contents: read
+
+jobs:
+  diarization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Voxa image with NeMo-Speech runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: voxa-vision:diarization-smoke
+
+      - name: Install synthetic speech generator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends espeak-ng
+
+      - name: Start Voxa
+        run: |
+          set -euo pipefail
+          docker volume create voxa-diarization-data
+          docker run -d --name voxa-diarization-smoke \
+            -e VOXA_VISION_API_KEY=ci-diarization-secret \
+            -e VOXA_ASR_MODEL=openai/whisper-tiny \
+            -e NEMO_SPEECH_MODEL_DIR=/app/data/models/nemo-speech \
+            -v voxa-diarization-data:/app/data \
+            -p 8000:8000 voxa-vision:diarization-smoke
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+
+      - name: Generate alternating synthetic speakers
+        run: |
+          set -euo pipefail
+          espeak-ng -v en-us+m3 -s 130 -w "$RUNNER_TEMP/speaker-one.wav" "Hello. I am the first speaker. I am speaking clearly for this test."
+          espeak-ng -v en-us+f3 -s 130 -w "$RUNNER_TEMP/speaker-two.wav" "Good afternoon. I am the second speaker. This is a separate voice."
+          python3 - "$RUNNER_TEMP/speaker-one.wav" "$RUNNER_TEMP/speaker-two.wav" "$RUNNER_TEMP/diarization-test.wav" <<'PY'
+          import sys
+          import wave
+
+          first_path, second_path, output_path = sys.argv[1:]
+          with wave.open(first_path, "rb") as first, wave.open(second_path, "rb") as second:
+              params = first.getparams()
+              assert params.nchannels == second.getnchannels()
+              assert params.sampwidth == second.getsampwidth()
+              assert params.framerate == second.getframerate()
+              first_frames = first.readframes(first.getnframes())
+              second_frames = second.readframes(second.getnframes())
+          silence = b"\x00" * int(params.framerate * params.nchannels * params.sampwidth * 0.5)
+          with wave.open(output_path, "wb") as output:
+              output.setparams(params)
+              for _ in range(3):
+                  output.writeframes(first_frames)
+                  output.writeframes(silence)
+                  output.writeframes(second_frames)
+                  output.writeframes(silence)
+          PY
+
+      - name: Process audio and assert speaker turns
+        run: |
+          set -euo pipefail
+          response=$(curl -fsS -H 'X-API-Key: ci-diarization-secret' \
+            -F 'language=en' \
+            -F "file=@$RUNNER_TEMP/diarization-test.wav;type=audio/wav" \
+            http://127.0.0.1:8000/v1/uploads)
+          job_id=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["job_id"])')
+
+          final_status=""
+          for attempt in $(seq 1 1500); do
+            job=$(curl -fsS -H 'X-API-Key: ci-diarization-secret' \
+              "http://127.0.0.1:8000/v1/jobs/$job_id")
+            final_status=$(printf '%s' "$job" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')
+            if [ "$final_status" = "completed" ] || [ "$final_status" = "failed" ]; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "$final_status" != "completed" ]; then
+            printf '%s\n' "$job"
+            echo "Voxa job did not complete."
+            exit 1
+          fi
+
+          curl -fsS -H 'X-API-Key: ci-diarization-secret' \
+            "http://127.0.0.1:8000/v1/jobs/$job_id/evidence" \
+            -o "$RUNNER_TEMP/diarization-evidence.json"
+
+          python3 - "$RUNNER_TEMP/diarization-evidence.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          package = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          evidence = package["evidence"]
+          diarization = evidence["diarization"]
+          assert diarization["status"] == "completed", diarization
+          assert len(diarization["turns"]) >= 1, diarization
+          attributions = evidence["speaker_attributions"]
+          assert any(item.get("status") == "assigned" for item in attributions), attributions
+          print("SPEAKER DIARIZATION INTEGRATION TEST PASSED")
+          print(f"Speaker turns: {len(diarization['turns'])}")
+          print(f"ASR segments attributed: {sum(item.get('status') == 'assigned' for item in attributions)}")
+          print(f"Distinct speaker labels: {len({turn['speaker_id'] for turn in diarization['turns']})}")
+          PY
+
+      - name: Collect logs and clean up
+        if: always()
+        run: |
+          docker logs voxa-diarization-smoke || true
+          docker rm -f voxa-diarization-smoke >/dev/null 2>&1 || true
+          docker volume rm voxa-diarization-data >/dev/null 2>&1 || true
