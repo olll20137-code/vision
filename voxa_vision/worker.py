@@ -135,6 +135,14 @@ def _sync_result_to_cloudflare(job: dict, result: dict, language: str) -> dict:
         return {"status": "failed", "error": str(exc)[:500]}
 
 
+def _record_stage(job: dict, metadata: dict, stage: str, **details) -> None:
+    """Persist a safe processing checkpoint and emit an operational log line."""
+    metadata["stage"] = stage
+    metadata.update(details)
+    update_job(job["job_id"], status="processing", metadata=metadata)
+    print(f"Voxa job {job['job_id']}: stage={stage}", flush=True)
+
+
 def run_worker_once() -> bool:
     """Process one queued upload or supported public-media acquisition."""
     job = claim_next_job()
@@ -145,6 +153,7 @@ def run_worker_once() -> bool:
     language = metadata.get("language", "en")
     media_path: Path | None = Path(metadata["media_path"]) if metadata.get("media_path") else None
     try:
+        _record_stage(job, metadata, "worker_started")
         if media_path is None and job["platform"] == "wikimedia_commons":
             upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
             suffix = Path(urlparse(job["source_url"]).path).suffix.lower()
@@ -171,6 +180,7 @@ def run_worker_once() -> bool:
             cobalt_key = os.getenv("VOXA_COBALT_API_KEY", "")
             upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
             media_path = upload_root / f"{job['job_id']}.mp4"
+            _record_stage(job, metadata, "cobalt_request_started")
             _, downloaded_bytes = download_tiktok_media(
                 job["source_url"],
                 media_path,
@@ -192,12 +202,17 @@ def run_worker_once() -> bool:
         if media_path is None:
             raise RuntimeError("Queued job has no supported media acquisition path.")
 
+        _record_stage(job, metadata, "media_received", media_bytes=metadata.get("upload_bytes"))
+        _record_stage(job, metadata, "analysis_started")
         result = analyze_local_media(
             media_path,
             Path(metadata["result_dir"]),
             language=language,
         )
+        _record_stage(job, metadata, "analysis_completed")
+        _record_stage(job, metadata, "d1_sync_started")
         d1_sync = _sync_result_to_cloudflare(job, result, language)
+        _record_stage(job, metadata, "d1_sync_finished", cloudflare_d1=d1_sync)
         if d1_sync.get("status") == "failed":
             print(f"Cloudflare D1 sync failed for job {job['job_id']}: {d1_sync.get('error', 'unknown error')}", flush=True)
         update_job(
@@ -211,10 +226,17 @@ def run_worker_once() -> bool:
             },
         )
     except Exception as exc:
+        error_text = str(exc)[:1000]
+        print(f"Voxa job {job['job_id']}: stage=failed error={error_text}", flush=True)
         update_job(
             job["job_id"],
             status="failed",
-            metadata={"stage": "failed", "language": language, "error": str(exc)[:1000]},
+            metadata={
+                "stage": "failed",
+                "language": language,
+                "media_acquisition": metadata.get("media_acquisition"),
+                "error": error_text,
+            },
         )
     finally:
         if media_path is not None:
