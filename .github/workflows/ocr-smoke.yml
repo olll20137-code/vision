@@ -92,7 +92,7 @@ jobs:
           assert len(timeline_items) == 1, timeline_items
           assert timeline_items[0]["evidence_type"] == "on_screen_text_ocr"
           assert timeline_items[0]["timestamp_seconds"] == 12.5
-          assert "OCR text is a potentially imperfect" in package["limitations"]
+          assert any("OCR text is a potentially imperfect" in item for item in package["limitations"]), package["limitations"]
           assert package["evidence"]["screen_text_ocr"]["frame_results"][0]["text"]
 
           output = {
