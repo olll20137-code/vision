@@ -84,6 +84,18 @@ def build_evidence_timeline(analysis: dict[str, Any]) -> list[dict[str, Any]]:
                 {"frame_index": index, "object_index": object_index, "image_path": frame.get("image_path"), "model": visual.get("model")},
             )
 
+    screen_text = analysis.get("screen_text_ocr") or {}
+    for index, frame in enumerate(screen_text.get("frame_results") or []):
+        if frame.get("status") != "completed" or not frame.get("text"):
+            continue
+        add(
+            frame.get("timestamp_seconds"), frame.get("timestamp_seconds"),
+            "text", "on_screen_text_ocr",
+            {"text": frame.get("text"), "mean_confidence": frame.get("mean_confidence")},
+            {"frame_index": frame.get("frame_index"), "backend": screen_text.get("backend"),
+             "languages": screen_text.get("languages")},
+        )
+
     for index, event in enumerate(analysis.get("visual_change_events") or []):
         add(
             event.get("timestamp_seconds"), event.get("timestamp_seconds"),
