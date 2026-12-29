@@ -87,3 +87,71 @@ def test_worker_processes_direct_media_job_end_to_end_with_mocked_download(tmp_p
         assert completed.json()["metadata"]["result"]["transcript"]["text"] == "สวัสดี"
 
     assert not list((tmp_path / "uploads").glob("*"))
+
+
+
+def test_worker_marks_direct_media_download_failure_and_cleans_partial_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("VOXA_UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
+
+    def failed_download(url, destination, *, max_bytes, timeout=30.0):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"partial")
+        raise TimeoutError("remote server timed out")
+
+    monkeypatch.setattr(worker, "download_direct_media", failed_download)
+
+    with TestClient(api.app) as client:
+        submitted = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/clip.mp4", "language": "en"},
+        )
+        assert submitted.status_code == 202, submitted.text
+        job_id = submitted.json()["job_id"]
+
+        assert worker.run_worker_once() is True
+        failed = client.get(f"/v1/jobs/{job_id}")
+        assert failed.status_code == 200
+        payload = failed.json()
+        assert payload["status"] == "failed"
+        assert payload["metadata"]["stage"] == "failed"
+        assert "timed out" in payload["metadata"]["error"]
+
+    assert not list((tmp_path / "uploads").glob("*"))
+
+
+def test_worker_marks_unreadable_media_as_failed_and_cleans_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("VOXA_UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
+
+    def fake_download(url, destination, *, max_bytes, timeout=30.0):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"not a valid video")
+        return destination, len(b"not a valid video")
+
+    def failed_analysis(media_path, output_dir, *, language):
+        assert media_path.exists()
+        raise RuntimeError("ffprobe could not read media container")
+
+    monkeypatch.setattr(worker, "download_direct_media", fake_download)
+    monkeypatch.setattr(worker, "analyze_local_media", failed_analysis)
+
+    with TestClient(api.app) as client:
+        submitted = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/broken.mp4", "language": "ru"},
+        )
+        assert submitted.status_code == 202, submitted.text
+        job_id = submitted.json()["job_id"]
+
+        assert worker.run_worker_once() is True
+        failed = client.get(f"/v1/jobs/{job_id}")
+        assert failed.status_code == 200
+        payload = failed.json()
+        assert payload["status"] == "failed"
+        assert payload["metadata"]["stage"] == "failed"
+        assert "ffprobe could not read" in payload["metadata"]["error"]
+
+    assert not list((tmp_path / "uploads").glob("*"))
