@@ -4,8 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import urllib.error
-import urllib.request
 import shutil
 import time
 from pathlib import Path
@@ -140,7 +138,11 @@ def _record_stage(job: dict, metadata: dict, stage: str, **details) -> None:
     metadata["stage"] = stage
     metadata.update(details)
     update_job(job["job_id"], status="processing", metadata=metadata)
-    print(f"Voxa job {job['job_id']}: stage={stage}", flush=True)
+    safe_details = " ".join(
+        f"{key}={value}" for key, value in details.items()
+        if key in {"duration_seconds", "error", "timeline_items", "scene_summaries", "reason"}
+    )
+    print(f"Voxa job {job['job_id']}: stage={stage} {safe_details}".rstrip(), flush=True)
 
 
 def run_worker_once() -> bool:
@@ -161,8 +163,7 @@ def run_worker_once() -> bool:
                 suffix = ".media"
             media_path = upload_root / f"{job['job_id']}{suffix}"
             _, downloaded_bytes = download_commons_media(
-                job["source_url"],
-                media_path,
+                job["source_url"], media_path,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
             )
             metadata["upload_bytes"] = downloaded_bytes
@@ -170,8 +171,7 @@ def run_worker_once() -> bool:
             upload_root = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
             media_path = upload_root / f"{job['job_id']}.media"
             media_path, downloaded_bytes = download_youtube_media(
-                job["source_url"],
-                media_path,
+                job["source_url"], media_path,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
             )
             metadata["upload_bytes"] = downloaded_bytes
@@ -182,10 +182,8 @@ def run_worker_once() -> bool:
             media_path = upload_root / f"{job['job_id']}.mp4"
             _record_stage(job, metadata, "cobalt_request_started")
             _, downloaded_bytes = download_tiktok_media(
-                job["source_url"],
-                media_path,
-                api_url=cobalt_url,
-                api_key=cobalt_key,
+                job["source_url"], media_path,
+                api_url=cobalt_url, api_key=cobalt_key,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
             )
             metadata["upload_bytes"] = downloaded_bytes
@@ -194,8 +192,7 @@ def run_worker_once() -> bool:
             suffix = Path(urlparse(job["source_url"]).path).suffix.lower()
             media_path = upload_root / f"{job['job_id']}{suffix}"
             _, downloaded_bytes = download_direct_media(
-                job["source_url"],
-                media_path,
+                job["source_url"], media_path,
                 max_bytes=int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024))),
             )
             metadata["upload_bytes"] = downloaded_bytes
@@ -204,10 +201,15 @@ def run_worker_once() -> bool:
 
         _record_stage(job, metadata, "media_received", media_bytes=metadata.get("upload_bytes"))
         _record_stage(job, metadata, "analysis_started")
+
+        def analysis_progress(stage: str, details: dict) -> None:
+            _record_stage(job, metadata, stage, **details)
+
         result = analyze_local_media(
             media_path,
             Path(metadata["result_dir"]),
             language=language,
+            progress_callback=analysis_progress,
         )
         _record_stage(job, metadata, "analysis_completed")
         _record_stage(job, metadata, "d1_sync_started")
@@ -219,10 +221,8 @@ def run_worker_once() -> bool:
             job["job_id"],
             status="completed",
             metadata={
-                "stage": "completed",
-                "language": language,
-                "result": result,
-                "cloudflare_d1": d1_sync,
+                "stage": "completed", "language": language,
+                "result": result, "cloudflare_d1": d1_sync,
             },
         )
     except Exception as exc:
@@ -232,8 +232,7 @@ def run_worker_once() -> bool:
             job["job_id"],
             status="failed",
             metadata={
-                "stage": "failed",
-                "language": language,
+                "stage": "failed", "language": language,
                 "media_acquisition": metadata.get("media_acquisition"),
                 "error": error_text,
             },
@@ -241,8 +240,6 @@ def run_worker_once() -> bool:
     finally:
         if media_path is not None:
             media_path.unlink(missing_ok=True)
-        # Keep only the final structured result in the database. Frames,
-        # extracted audio, subtitles and other intermediate artifacts are temporary.
         result_dir = metadata.get("result_dir")
         if result_dir:
             shutil.rmtree(Path(result_dir), ignore_errors=True)
