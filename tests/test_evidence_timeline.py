@@ -31,6 +31,7 @@ def test_build_evidence_timeline_keeps_modalities_separate_and_sorts_by_time():
         "prosody_features": {
             "pitch_track": [{"timestamp_seconds": 0.5, "f0_hz": 180.0, "periodicity": 0.9}],
         },
+        "screen_text_ocr": {"backend": "tesseract", "languages": ["eng"], "frame_results": [{"frame_index": 0, "timestamp_seconds": 1.0, "status": "completed", "text": "SALE 50%", "mean_confidence": 88.0}]},
         "scene_detection": {
             "backend": "ffmpeg_scene_filter",
             "events": [{"timestamp_seconds": 3.2, "event_type": "candidate_scene_cut"}],
@@ -44,12 +45,17 @@ def test_build_evidence_timeline_keeps_modalities_separate_and_sorts_by_time():
         "asr_segment", "embedded_subtitle", "diarization_turn",
         "frame_caption", "frame_object_detection",
         "low_energy_interval", "fundamental_frequency", "candidate_scene_cut",
+        "on_screen_text_ocr",
     }
     asr = next(item for item in timeline if item["evidence_type"] == "asr_segment")
     assert asr["content"]["speaker_attribution"]["speaker_id"] == "speaker_1"
     visual = next(item for item in timeline if item["evidence_type"] == "frame_caption")
     assert visual["modality"] == "video"
     assert visual["timestamp_seconds"] == 1.0
+    ocr = next(item for item in timeline if item["evidence_type"] == "on_screen_text_ocr")
+    assert ocr["modality"] == "text"
+    assert ocr["content"]["text"] == "SALE 50%"
+    assert ocr["source"]["backend"] == "tesseract"
 
 
 def test_build_evidence_timeline_skips_invalid_timestamps():
