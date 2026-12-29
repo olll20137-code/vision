@@ -39,12 +39,6 @@ jobs:
         run: |
           set -euo pipefail
           docker run -d --name voxa-full-media             -e VOXA_VISION_API_KEY=ci-full-smoke-secret             -e VOXA_ASR_MODEL=openai/whisper-tiny             -e VOXA_VISION_MODEL=microsoft/Florence-2-base-ft             -p 8000:8000 voxa-vision:full-smoke
-          cleanup() {
-            docker logs voxa-full-media || true
-            docker rm -f voxa-full-media >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-
           ready=0
           for attempt in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
@@ -107,3 +101,9 @@ jobs:
           print(f"Vision frames: {visual['frames_analyzed']}")
           print(f"Diarization status: {diarization['status']}")
           PY
+
+      - name: Collect container logs and clean up
+        if: always()
+        run: |
+          docker logs voxa-full-media || true
+          docker rm -f voxa-full-media >/dev/null 2>&1 || true
