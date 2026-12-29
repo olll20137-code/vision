@@ -15,7 +15,7 @@ def download_youtube_media(
     page_url: str,
     destination: str | Path,
     *,
-    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_bytes: int = 500 * 1024 * 1024,
     timeout: float = 30.0,
 ) -> tuple[Path, int]:
     """Download one publicly accessible YouTube video without cookies or playlist expansion.
