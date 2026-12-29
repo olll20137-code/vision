@@ -46,7 +46,7 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
         return {"error": "unsupported_source", "message": str(exc)}
 
     job_id = str(uuid4())
-    can_acquire = source.platform in {"wikimedia_commons", "direct_media"}
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube"}
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
@@ -57,6 +57,8 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
         "explanation": (
             "Wikimedia Commons file page accepted for authorized public-media acquisition."
             if source.platform == "wikimedia_commons"
+            else "Public YouTube URL accepted for single-video retrieval; platform access will be verified by the worker."
+            if source.platform == "youtube"
             else "Direct HTTPS media URL accepted for guarded retrieval; media bytes are not yet verified."
             if source.platform == "direct_media"
             else source.explanation
