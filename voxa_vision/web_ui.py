@@ -487,7 +487,23 @@ attachJobButton.addEventListener("click",async()=>{
   }catch(error){sessionState.textContent=error.message;}
   finally{attachJobButton.disabled=false;}
 });
-loadSavedSessions().catch(error=>{sessionState.textContent=error.message;});
+sessionState.textContent="Вставь API-ключ выше. Сохранённые сессии загрузятся после ввода ключа.";
+keyInput.addEventListener("change",async()=>{
+  if(!keyInput.value.trim()){
+    sessionState.textContent="Ключ очищен. Введи API-ключ, чтобы загрузить сохранённые сессии.";
+    return;
+  }
+  refreshSessionsButton.disabled=true;
+  sessionState.textContent="Проверяю ключ и загружаю сохранённые сессии…";
+  try{
+    await loadSavedSessions();
+    sessionState.textContent="Ключ принят. Сохранённые сессии обновлены.";
+  }catch(error){
+    sessionState.textContent=error.message;
+  }finally{
+    refreshSessionsButton.disabled=false;
+  }
+});
 compareSessionButton.addEventListener("click",async()=>{
   if(!activeSessionId)return;
   compareSessionButton.disabled=true;
