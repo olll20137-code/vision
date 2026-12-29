@@ -111,7 +111,8 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         "metadata": {
             "stage": "queued" if can_acquire else "source_assessment",
             "core_version": __version__,
-            **({"language": "en", "result_dir": str(RESULT_ROOT / job_id),
+            "language": request.language,
+            **({"result_dir": str(RESULT_ROOT / job_id),
                 "media_acquisition": "wikimedia_commons_api"} if can_acquire else {}),
         },
     }
