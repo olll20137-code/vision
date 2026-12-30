@@ -72,7 +72,7 @@ def test_transcribe_audio_rejects_unsupported_language(tmp_path):
     audio = tmp_path / "audio.wav"
     audio.write_bytes(b"fake audio")
     with pytest.raises(asr.ASRError, match="Unsupported language"):
-        asr.transcribe_audio(audio, language="de")
+        asr.transcribe_audio(audio, language="xx")
 
 
 def test_transcribe_audio_rejects_unknown_backend(tmp_path, monkeypatch):
