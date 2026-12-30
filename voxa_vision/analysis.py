@@ -31,7 +31,7 @@ def analyze_local_media(
     media_path: str | Path,
     output_dir: str | Path,
     *,
-    language: Language,
+    language: Language = "auto",
     frame_interval_seconds: float = 10.0,
     max_frames: int = 120,
     model_id: str | None = None,
@@ -81,6 +81,7 @@ def analyze_local_media(
         ))
     elif progress_callback:
         progress_callback("asr_transcription_skipped", {"reason": "no_audio_stream"})
+    detected_language = transcript.language if transcript and transcript.language != "auto" else language
 
     diarization = (
         run_stage("speaker_diarization", lambda: diarize_audio(extracted.audio_path, output_dir))
@@ -94,7 +95,7 @@ def analyze_local_media(
         run_stage("acoustic_analysis", lambda: analyze_acoustics(
             extracted.audio_path,
             transcript_segments=transcript.to_dict()["segments"] if transcript else [],
-            language=language,
+            language=detected_language,
         ).to_dict())
         if extracted.audio_path else {
             "status": "not_started", "error": "No audio stream was available.",
@@ -139,7 +140,8 @@ def analyze_local_media(
 
     result = {
         "status": "completed",
-        "language": language,
+        "language": detected_language,
+        "requested_language": language,
         "duration_seconds": extracted.duration_seconds,
         "transcript": transcript.to_dict() if transcript else None,
         "subtitle_tracks": subtitle_tracks,
