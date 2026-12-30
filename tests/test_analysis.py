@@ -21,6 +21,8 @@ def test_analyze_local_media_connects_extraction_and_asr(tmp_path, monkeypatch):
         return ExtractionResult(frames=(frame,), audio_path=str(audio), subtitles=(subtitle,))
 
     class FakeTranscript:
+        language = "en"
+
         def to_dict(self):
             return {
                 "language": "en", "text": "Hello.",
