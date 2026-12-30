@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import time
 from dataclasses import asdict, dataclass
@@ -110,10 +111,40 @@ def diarize_audio(
     try:
         # Inherit stdout/stderr so model-download and inference progress reaches
         # Render logs instead of being hidden until the child process exits.
-        completed = subprocess.run(command, check=False, timeout=timeout)
+        # Isolate NeMo in its own process group. Some runtimes may spawn
+        # helper processes; killing only the direct child can leave inference
+        # workers alive and keep the job stuck after the timeout.
+        process = subprocess.Popen(command, start_new_session=True)
+        try:
+            returncode = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            print(
+                f"Voxa diarization: timeout reached; terminating process group "
+                f"pid={process.pid}",
+                flush=True,
+            )
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                returncode = process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                print(
+                    f"Voxa diarization: process group did not stop; sending SIGKILL "
+                    f"pid={process.pid}",
+                    flush=True,
+                )
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                returncode = process.wait()
+            raise subprocess.TimeoutExpired(command, timeout)
+        completed = subprocess.CompletedProcess(command, returncode)
     except subprocess.TimeoutExpired:
         print(
-            f"Voxa diarization: timed out after {timeout} seconds",
+            f"Voxa diarization: timed out after {timeout} seconds; process group stopped",
             flush=True,
         )
         return DiarizationResult(
