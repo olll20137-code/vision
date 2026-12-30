@@ -149,3 +149,36 @@ def test_extract_media_retries_frame_with_accurate_seek(tmp_path, monkeypatch):
     assert calls[0].index("-ss") < calls[0].index("-i")
     assert calls[1].index("-ss") > calls[1].index("-i")
     assert Path(result.frames[0].path).is_file()
+
+
+
+def test_extract_media_does_not_seek_past_video_stream_duration(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        "voxa_vision.media_extract.inspect_media_file",
+        lambda path, **kwargs: MediaInfo(
+            path=str(path), duration_seconds=30.0, format_name="mov,mp4",
+            size_bytes=100,
+            streams=(
+                MediaStream(0, "video", "h264", width=640, height=360, duration_seconds=25.0),
+                MediaStream(1, "audio", "aac", sample_rate=48000, channels=2,
+                            duration_seconds=30.0),
+            ),
+        ),
+    )
+
+    def fake_run(command, **kwargs):
+        with open(command[-1], "wb") as stream:
+            stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(
+        source, tmp_path / "out", frame_interval_seconds=10,
+        extract_audio=False, extract_subtitles=False,
+    )
+
+    assert [frame.timestamp_seconds for frame in result.frames] == [0.0, 10.0, 20.0]
+    assert result.duration_seconds == 30.0
