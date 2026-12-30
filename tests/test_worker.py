@@ -248,3 +248,37 @@ def test_active_worker_heartbeat_prevents_job_recovery(tmp_path, monkeypatch):
         worker_id = claimed["metadata"]["worker_id"]
         assert heartbeat_job(job_id, worker_id, datetime.now(timezone.utc).isoformat())
         assert recover_interrupted_jobs(stale_after_seconds=180) == 0
+
+
+def test_stage_update_preserves_latest_worker_heartbeat(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from voxa_vision.storage import claim_next_job, get_job, heartbeat_job, update_job
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/heartbeat.mp4", "language": "en"},
+        )
+        assert response.status_code == 202, response.text
+        job_id = response.json()["job_id"]
+
+        claimed = claim_next_job()
+        assert claimed is not None
+        worker_id = claimed["metadata"]["worker_id"]
+        fresh_heartbeat = datetime.now(timezone.utc).isoformat()
+        assert heartbeat_job(job_id, worker_id, fresh_heartbeat)
+
+        stale_metadata = dict(claimed["metadata"])
+        stale_metadata["stage"] = "analysis_started"
+        stale_metadata["heartbeat_at"] = (
+            datetime.now(timezone.utc) - timedelta(minutes=10)
+        ).isoformat()
+        update_job(job_id, status="processing", metadata=stale_metadata)
+
+        current = get_job(job_id)
+        assert current is not None
+        assert current["metadata"]["heartbeat_at"] == fresh_heartbeat
+        assert current["metadata"]["worker_id"] == worker_id
