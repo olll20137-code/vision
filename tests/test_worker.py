@@ -13,7 +13,7 @@ def test_worker_processes_commons_job_end_to_end_with_mocked_media(tmp_path, mon
         destination.write_bytes(b"fake media")
         return destination, len(b"fake media")
 
-    def fake_analyze(media_path, output_dir, *, language):
+    def fake_analyze(media_path, output_dir, *, language, progress_callback=None):
         assert media_path.exists()
         assert media_path.read_bytes() == b"fake media"
         assert language == "ru"
@@ -65,7 +65,7 @@ def test_worker_processes_direct_media_job_end_to_end_with_mocked_download(tmp_p
         destination.write_bytes(b"direct media bytes")
         return destination, len(b"direct media bytes")
 
-    def fake_analyze(media_path, output_dir, *, language):
+    def fake_analyze(media_path, output_dir, *, language, progress_callback=None):
         assert media_path.read_bytes() == b"direct media bytes"
         assert language == "th"
         return {"status": "completed", "language": language, "transcript": {"text": "สวัสดี", "segments": []}}
@@ -131,7 +131,7 @@ def test_worker_marks_unreadable_media_as_failed_and_cleans_download(tmp_path, m
         destination.write_bytes(b"not a valid video")
         return destination, len(b"not a valid video")
 
-    def failed_analysis(media_path, output_dir, *, language):
+    def failed_analysis(media_path, output_dir, *, language, progress_callback=None):
         assert media_path.exists()
         raise RuntimeError("ffprobe could not read media container")
 
