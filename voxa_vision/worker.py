@@ -5,15 +5,18 @@ import argparse
 import json
 import os
 import shutil
+import threading
 import time
 import urllib.request
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
 from .acquisition import download_commons_media, download_direct_media, download_tiktok_media, download_youtube_media
 from .evidence_package import build_evidence_package
 from .analysis import analyze_local_media
-from .storage import claim_next_job, initialize_database, recover_interrupted_jobs, update_job
+from .storage import claim_next_job, heartbeat_job, initialize_database, recover_interrupted_jobs, update_job
 
 
 def _strip_local_paths(value):
@@ -154,6 +157,27 @@ def run_worker_once() -> bool:
         return False
 
     metadata = job["metadata"]
+    worker_id = metadata.get("worker_id") or f"worker-{os.getpid()}"
+    heartbeat_stop = threading.Event()
+
+    def heartbeat_loop() -> None:
+        interval = max(5.0, float(os.getenv("VOXA_HEARTBEAT_INTERVAL", "20")))
+        while not heartbeat_stop.wait(interval):
+            try:
+                refreshed = heartbeat_job(
+                    job["job_id"], worker_id,
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                if not refreshed:
+                    print(f"Voxa job {job['job_id']}: heartbeat lease lost", flush=True)
+                    return
+            except Exception as exc:
+                print(f"Voxa job {job['job_id']}: heartbeat error={str(exc)[:300]}", flush=True)
+
+    heartbeat_thread = threading.Thread(
+        target=heartbeat_loop, name=f"voxa-heartbeat-{job['job_id'][:8]}", daemon=True
+    )
+    heartbeat_thread.start()
     language = metadata.get("language", "auto")
     media_path: Path | None = Path(metadata["media_path"]) if metadata.get("media_path") else None
     d1_sync: dict | None = None
@@ -244,6 +268,8 @@ def run_worker_once() -> bool:
             failure_metadata["cloudflare_d1"] = d1_sync
         update_job(job["job_id"], status="failed", metadata=failure_metadata)
     finally:
+        heartbeat_stop.set()
+        heartbeat_thread.join(timeout=2.0)
         if media_path is not None:
             media_path.unlink(missing_ok=True)
         result_dir = metadata.get("result_dir")
@@ -265,6 +291,7 @@ def main() -> None:
         return
 
     while True:
+        recover_interrupted_jobs()
         if not run_worker_once():
             time.sleep(max(0.2, args.poll_interval))
 
