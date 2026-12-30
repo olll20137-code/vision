@@ -33,7 +33,7 @@ def test_mcp_submit_and_status_round_trip(tmp_path, monkeypatch):
 
 
 def test_mcp_submit_rejects_unsupported_language():
-    result = mcp_tools.voxa_submit_video("https://media.example/video.mp4", "auto")
+    result = mcp_tools.voxa_submit_video("https://media.example/video.mp4", "xx")
     assert result["error"] == "unsupported_language"
     assert "auto" in result["supported_languages"]
     assert "ja" in result["supported_languages"]
