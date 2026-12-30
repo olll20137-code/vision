@@ -78,12 +78,13 @@ def _sync_result_to_cloudflare(job: dict, result: dict, language: str) -> dict:
     if not base_url or not api_key:
         return {"status": "not_configured"}
 
+    effective_language = result.get("language") or (result.get("transcript") or {}).get("language") or language
     try:
         package = build_evidence_package({
             "job_id": job["job_id"],
             "source_url": job.get("source_url"),
             "platform": job.get("platform"),
-            "metadata": {"language": language, "result": result},
+            "metadata": {"language": effective_language, "result": result},
         })
         package = _strip_local_paths(package)
         serialized = json.dumps(package, ensure_ascii=False, separators=(",", ":"))
@@ -103,7 +104,7 @@ def _sync_result_to_cloudflare(job: dict, result: dict, language: str) -> dict:
             {
                 "analysis_id": job["job_id"],
                 "voxa_job_id": job["job_id"],
-                "language": language,
+                "language": effective_language,
                 "summary": summary,
                 "result": {
                     "package_type": package.get("package_type"),
@@ -212,9 +213,10 @@ def run_worker_once() -> bool:
             language=language,
             progress_callback=analysis_progress,
         )
-        _record_stage(job, metadata, "analysis_completed")
+        detected_language = result.get("language") or (result.get("transcript") or {}).get("language") or language
+        _record_stage(job, metadata, "analysis_completed", detected_language=detected_language)
         _record_stage(job, metadata, "d1_sync_started")
-        d1_sync = _sync_result_to_cloudflare(job, result, language)
+        d1_sync = _sync_result_to_cloudflare(job, result, detected_language)
         _record_stage(job, metadata, "d1_sync_finished", cloudflare_d1=d1_sync)
         if d1_sync.get("status") == "failed":
             print(f"Cloudflare D1 sync failed for job {job['job_id']}: {d1_sync.get('error', 'unknown error')}", flush=True)
@@ -222,7 +224,7 @@ def run_worker_once() -> bool:
             job["job_id"],
             status="completed",
             metadata={
-                "stage": "completed", "language": language,
+                "stage": "completed", "language": detected_language,
                 "result": result, "cloudflare_d1": d1_sync,
             },
         )
