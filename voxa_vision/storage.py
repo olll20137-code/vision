@@ -124,7 +124,35 @@ def insert_job(job: dict[str, Any]) -> None:
 
 
 def update_job(job_id: str, *, status: str, metadata: dict[str, Any]) -> None:
+    database_url = os.getenv("VOXA_DATABASE_URL") or os.getenv("DATABASE_URL")
     with connect() as connection:
+        if status == "processing" and metadata.get("worker_id"):
+            serialized = json.dumps(metadata)
+            if database_url:
+                connection.execute(
+                    """UPDATE jobs
+                    SET status = ?, metadata_json = (
+                        CAST(? AS jsonb) || jsonb_build_object(
+                            'heartbeat_at', metadata_json::jsonb -> 'heartbeat_at',
+                            'worker_id', metadata_json::jsonb -> 'worker_id'
+                        )
+                    )::text
+                    WHERE job_id = ? AND status = 'processing'
+                      AND metadata_json::jsonb ->> 'worker_id' = ?""",
+                    (status, serialized, job_id, metadata["worker_id"]),
+                )
+            else:
+                connection.execute(
+                    """UPDATE jobs
+                    SET status = ?, metadata_json = json_set(
+                        ?, '$.heartbeat_at', json_extract(metadata_json, '$.heartbeat_at'),
+                        '$.worker_id', json_extract(metadata_json, '$.worker_id')
+                    )
+                    WHERE job_id = ? AND status = 'processing'
+                      AND json_extract(metadata_json, '$.worker_id') = ?""",
+                    (status, serialized, job_id, metadata["worker_id"]),
+                )
+            return
         connection.execute(
             "UPDATE jobs SET status = ?, metadata_json = ? WHERE job_id = ?",
             (status, json.dumps(metadata), job_id),
