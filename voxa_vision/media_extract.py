@@ -133,7 +133,7 @@ def extract_media(
             round(value, 3)
             for cut in valid_cuts
             for value in (cut - 0.5, cut, cut + 0.5)
-            if 0.0 <= value < info.duration_seconds
+            if 0.0 <= value < video_duration
         })
         scene_budget = max_frames - len(regular)
         if scene_budget > 0 and cut_candidates:
