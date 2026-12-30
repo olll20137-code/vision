@@ -155,3 +155,42 @@ def test_worker_marks_unreadable_media_as_failed_and_cleans_download(tmp_path, m
         assert "ffprobe could not read" in payload["metadata"]["error"]
 
     assert not list((tmp_path / "uploads").glob("*"))
+
+def test_worker_marks_required_d1_sync_failure_as_failed(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+    monkeypatch.setenv("VOXA_UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
+
+    def fake_download(url, destination, *, max_bytes, timeout=30.0):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"direct media bytes")
+        return destination, len(b"direct media bytes")
+
+    def fake_analyze(media_path, output_dir, *, language, progress_callback=None):
+        return {"status": "completed", "language": language, "transcript": {"text": "hello", "segments": []}}
+
+    monkeypatch.setattr(worker, "download_direct_media", fake_download)
+    monkeypatch.setattr(worker, "analyze_local_media", fake_analyze)
+    monkeypatch.setattr(worker, "_sync_result_to_cloudflare", lambda *args, **kwargs: {
+        "status": "failed", "error": "D1 returned HTTP 503"
+    })
+
+    with TestClient(api.app) as client:
+        submitted = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/clip.mp4", "language": "en"},
+        )
+        assert submitted.status_code == 202, submitted.text
+        job_id = submitted.json()["job_id"]
+
+        assert worker.run_worker_once() is True
+        failed = client.get(f"/v1/jobs/{job_id}")
+        assert failed.status_code == 200
+        payload = failed.json()
+        assert payload["status"] == "failed"
+        assert "Cloudflare D1 sync failed" in payload["metadata"]["error"]
+        assert payload["metadata"]["cloudflare_d1"] == {
+            "status": "failed", "error": "D1 returned HTTP 503"
+        }
+
+    assert not list((tmp_path / "uploads").glob("*"))
