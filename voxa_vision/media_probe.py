@@ -27,6 +27,7 @@ class MediaStream:
     sample_rate: int | None = None
     channels: int | None = None
     tags: dict[str, str] | None = None
+    duration_seconds: float | None = None
 
 
 @dataclass(frozen=True)
