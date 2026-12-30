@@ -140,6 +140,8 @@ def claim_next_job() -> dict[str, Any] | None:
             return None
         metadata = json.loads(row["metadata_json"])
         metadata["stage"] = "processing"
+        metadata["worker_id"] = os.getenv("VOXA_WORKER_ID") or f"worker-{os.getpid()}"
+        metadata["heartbeat_at"] = utc_now().isoformat()
         cursor = connection.execute(
             """UPDATE jobs SET status = 'processing', metadata_json = ?
             WHERE job_id = ? AND status = 'queued'""",
@@ -155,20 +157,66 @@ def claim_next_job() -> dict[str, Any] | None:
         return job
 
 
-def recover_interrupted_jobs() -> int:
-    """Requeue work left in processing state after a worker restart."""
+def heartbeat_job(job_id: str, worker_id: str, heartbeat_at: str) -> bool:
+    """Refresh a job lease without replacing stage or result metadata."""
+    database_url = os.getenv("VOXA_DATABASE_URL") or os.getenv("DATABASE_URL")
+    with connect() as connection:
+        if database_url:
+            cursor = connection.execute(
+                """UPDATE jobs
+                SET metadata_json = jsonb_set(
+                    jsonb_set(metadata_json::jsonb, '{heartbeat_at}', to_jsonb(?::text), true),
+                    '{worker_id}', to_jsonb(?::text), true
+                )::text
+                WHERE job_id = ? AND status = 'processing'
+                  AND metadata_json::jsonb ->> 'worker_id' = ?""",
+                (heartbeat_at, worker_id, job_id, worker_id),
+            )
+        else:
+            cursor = connection.execute(
+                """UPDATE jobs
+                SET metadata_json = json_set(
+                    metadata_json, '$.heartbeat_at', ?, '$.worker_id', ?
+                )
+                WHERE job_id = ? AND status = 'processing'
+                  AND json_extract(metadata_json, '$.worker_id') = ?""",
+                (heartbeat_at, worker_id, job_id, worker_id),
+            )
+    return cursor.rowcount == 1
+
+
+def recover_interrupted_jobs(stale_after_seconds: int = 180) -> int:
+    """Requeue only jobs whose worker lease has expired; leave legacy jobs untouched."""
+    cutoff = utc_now().timestamp() - max(30, stale_after_seconds)
+    recovered = 0
     with connect() as connection:
         rows = connection.execute(
             "SELECT job_id, metadata_json FROM jobs WHERE status = 'processing'"
         ).fetchall()
         for row in rows:
             metadata = json.loads(row["metadata_json"])
+            heartbeat_at = metadata.get("heartbeat_at")
+            if not heartbeat_at:
+                continue
+            try:
+                heartbeat_time = datetime.fromisoformat(
+                    str(heartbeat_at).replace("Z", "+00:00")
+                ).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if heartbeat_time >= cutoff:
+                continue
             metadata["stage"] = "queued"
-            connection.execute(
-                "UPDATE jobs SET status = 'queued', metadata_json = ? WHERE job_id = ?",
+            metadata["recovery_reason"] = "worker_heartbeat_expired"
+            metadata.pop("worker_id", None)
+            metadata.pop("heartbeat_at", None)
+            cursor = connection.execute(
+                """UPDATE jobs SET status = 'queued', metadata_json = ?
+                WHERE job_id = ? AND status = 'processing'""",
                 (json.dumps(metadata), row["job_id"]),
             )
-    return len(rows)
+            recovered += int(cursor.rowcount == 1)
+    return recovered
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:
