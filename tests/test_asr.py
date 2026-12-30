@@ -81,3 +81,18 @@ def test_transcribe_audio_rejects_unknown_backend(tmp_path, monkeypatch):
     monkeypatch.setenv("VOXA_ASR_BACKEND", "unknown")
     with pytest.raises(asr.ASRError, match="Unsupported VOXA_ASR_BACKEND"):
         asr.transcribe_audio(audio, language="en")
+
+
+def test_transcribe_audio_auto_detects_language(tmp_path, monkeypatch):
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"fake audio")
+    monkeypatch.delenv("VOXA_ASR_BACKEND", raising=False)
+    monkeypatch.setattr(
+        asr, "_cached_faster_whisper_model",
+        lambda model, threads: FakeFasterWhisper(),
+    )
+
+    result = asr.transcribe_audio(audio, language="auto")
+
+    assert result.language == "ru"
+    assert result.text == "Привет, мир."
