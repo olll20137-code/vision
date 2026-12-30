@@ -66,4 +66,4 @@ def test_diarization_reports_runtime_failure(tmp_path, monkeypatch):
     )
     result = diarize_audio(audio, tmp_path / "out")
     assert result.status == "failed"
-    assert result.error == "model load failed"
+    assert result.error == "Diarization runtime exited with code 2."
