@@ -128,18 +128,16 @@ def diarize_audio(
             except ProcessLookupError:
                 pass
             try:
-                returncode = process.wait(timeout=5)
+                process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                print(
-                    f"Voxa diarization: process group did not stop; sending SIGKILL "
-                    f"pid={process.pid}",
-                    flush=True,
-                )
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                returncode = process.wait()
+                pass
+            # The group leader may exit while helper children remain. Always
+            # send SIGKILL to the isolated group after the grace period.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
             raise subprocess.TimeoutExpired(command, timeout)
         completed = subprocess.CompletedProcess(command, returncode)
     except subprocess.TimeoutExpired:
