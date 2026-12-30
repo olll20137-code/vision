@@ -7,7 +7,7 @@ from pydantic import BaseModel, HttpUrl
 
 class CreateJobRequest(BaseModel):
     url: HttpUrl
-    language: Literal["en", "ru", "th"] = "en"
+    language: str = "auto"
 
 
 class JobResponse(BaseModel):
