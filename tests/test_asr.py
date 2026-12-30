@@ -1,11 +1,23 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from voxa_vision import asr
 
 
-class FakeRecognizer:
+class FakeFasterWhisper:
+    def transcribe(self, path, **kwargs):
+        assert kwargs["language"] == "ru"
+        assert kwargs["task"] == "transcribe"
+        assert kwargs["beam_size"] == 1
+        return iter([
+            SimpleNamespace(start=0.0, end=1.2, text="Привет, "),
+            SimpleNamespace(start=1.2, end=2.0, text="мир."),
+        ]), SimpleNamespace(language="ru")
+
+
+class FakeTransformersRecognizer:
     def __call__(self, path, **kwargs):
         assert kwargs["return_timestamps"] is True
         assert kwargs["generate_kwargs"]["language"] == "russian"
@@ -18,17 +30,37 @@ class FakeRecognizer:
         }
 
 
-def test_transcribe_audio_returns_phrase_timestamps(tmp_path, monkeypatch):
+def test_transcribe_audio_uses_faster_whisper_by_default(tmp_path, monkeypatch):
     audio = tmp_path / "audio.wav"
     audio.write_bytes(b"fake audio")
-    monkeypatch.setattr(asr, "_cached_pipeline", lambda model: FakeRecognizer())
+    monkeypatch.delenv("VOXA_ASR_BACKEND", raising=False)
+    monkeypatch.setattr(
+        asr, "_cached_faster_whisper_model",
+        lambda model, threads: FakeFasterWhisper(),
+    )
 
     result = asr.transcribe_audio(audio, language="ru")
 
     assert result.language == "ru"
+    assert result.model == "tiny"
     assert result.text == "Привет, мир."
     assert len(result.segments) == 2
     assert result.segments[1].start_seconds == 1.2
+
+
+def test_transcribe_audio_preserves_transformers_backend(tmp_path, monkeypatch):
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"fake audio")
+    monkeypatch.setenv("VOXA_ASR_BACKEND", "transformers")
+    monkeypatch.setattr(
+        asr, "_cached_transformers_pipeline",
+        lambda model: FakeTransformersRecognizer(),
+    )
+
+    result = asr.transcribe_audio(audio, language="ru")
+
+    assert result.text == "Привет, мир."
+    assert len(result.segments) == 2
 
 
 def test_transcribe_audio_rejects_missing_file(tmp_path):
@@ -41,3 +73,11 @@ def test_transcribe_audio_rejects_unsupported_language(tmp_path):
     audio.write_bytes(b"fake audio")
     with pytest.raises(asr.ASRError, match="Unsupported language"):
         asr.transcribe_audio(audio, language="de")
+
+
+def test_transcribe_audio_rejects_unknown_backend(tmp_path, monkeypatch):
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"fake audio")
+    monkeypatch.setenv("VOXA_ASR_BACKEND", "unknown")
+    with pytest.raises(asr.ASRError, match="Unsupported VOXA_ASR_BACKEND"):
+        asr.transcribe_audio(audio, language="en")
