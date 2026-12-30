@@ -259,7 +259,7 @@ def test_browser_interface_is_served():
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "Voxa Vision" in response.text
-    assert "Analyze" in response.text
+    assert "Отправить видео на анализ" in response.text
     assert 'id="media-url"' in response.text
     assert "Choose either one media file or one video URL." in response.text
     assert 'value="ru"' in response.text
