@@ -93,7 +93,7 @@ def test_extract_media_prioritizes_frames_around_scene_cuts(tmp_path, monkeypatc
         scene_change_timestamps=[5.0],
     )
     timestamps = [frame.timestamp_seconds for frame in result.frames]
-    assert timestamps == [0.0, 4.5, 5.5, 10.499, 20.999]
+    assert timestamps == [0.0, 4.5, 5.5, 9.975, 19.95]
     assert len(timestamps) <= 5
 
 
@@ -119,7 +119,7 @@ def test_extract_media_keeps_baseline_across_clip_with_many_scene_cuts(tmp_path,
     assert len(timestamps) <= 6
     assert timestamps == sorted(timestamps)
     assert timestamps[0] == 0.0
-    assert timestamps[-1] > 20.0
+    assert timestamps[-1] > 19.5
 
 
 def test_extract_media_retries_frame_with_accurate_seek(tmp_path, monkeypatch):
@@ -216,3 +216,36 @@ def test_extract_media_does_not_seek_past_video_stream_duration(tmp_path, monkey
 
     assert [frame.timestamp_seconds for frame in result.frames] == [0.0, 10.0, 20.0]
     assert result.duration_seconds == 30.0
+
+def test_extract_media_does_not_seek_at_video_stream_end(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"fake")
+    monkeypatch.setattr("voxa_vision.media_extract.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        "voxa_vision.media_extract.inspect_media_file",
+        lambda path, **kwargs: MediaInfo(
+            path=str(path), duration_seconds=27.233, format_name="mov,mp4",
+            size_bytes=100,
+            streams=(MediaStream(0, "video", "h264", width=640, height=360,
+                                 duration_seconds=27.233),),
+        ),
+    )
+    timestamps_seen = []
+
+    def fake_run(command, **kwargs):
+        if "-ss" in command:
+            timestamps_seen.append(float(command[command.index("-ss") + 1]))
+        with open(command[-1], "wb") as stream:
+            stream.write(b"generated")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("voxa_vision.media_extract.subprocess.run", fake_run)
+    result = extract_media(
+        source, tmp_path / "out", max_frames=6,
+        extract_audio=False, extract_subtitles=False,
+    )
+
+    assert result.frames
+    assert max(timestamps_seen) <= 26.733
+    assert all(frame.timestamp_seconds <= 26.733 for frame in result.frames)
+
