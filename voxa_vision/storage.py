@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -140,7 +141,7 @@ def claim_next_job() -> dict[str, Any] | None:
             return None
         metadata = json.loads(row["metadata_json"])
         metadata["stage"] = "processing"
-        metadata["worker_id"] = os.getenv("VOXA_WORKER_ID") or f"worker-{os.getpid()}"
+        metadata["worker_id"] = os.getenv("VOXA_WORKER_ID") or str(uuid.uuid4())
         metadata["heartbeat_at"] = utc_now().isoformat()
         cursor = connection.execute(
             """UPDATE jobs SET status = 'processing', metadata_json = ?
