@@ -1,0 +1,89 @@
+name: Embedded subtitle integration test
+
+on:
+  push:
+    branches:
+      - "feat/multilingual-asr-core"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  embedded-subtitle-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Voxa
+        run: python -m pip install -e ".[dev]"
+
+      - name: Create media with a real embedded subtitle stream and extract it
+        run: |
+          mkdir -p artifacts/subtitles
+          cat > artifacts/subtitles/captions.srt <<'SRT'
+          1
+          00:00:00,500 --> 00:00:01,800
+          Hello from embedded subtitles.
+
+          2
+          00:00:02,000 --> 00:00:02,800
+          Second subtitle cue.
+          SRT
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i "color=c=black:s=160x120:d=3:r=10" \
+            -i artifacts/subtitles/captions.srt \
+            -map 0:v:0 -map 1:s:0 -t 3 -c:v libx264 -pix_fmt yuv420p \
+            -c:s srt -metadata:s:s:0 language=eng \
+            -metadata:s:s:0 title="English test captions" \
+            artifacts/subtitles/embedded_sample.mkv
+          python - <<'PY'
+          from pathlib import Path
+          from voxa_vision.subtitles import extract_subtitle_tracks
+
+          media = Path("artifacts/subtitles/embedded_sample.mkv")
+          tracks = extract_subtitle_tracks(media, "artifacts/subtitles/extracted")
+          if len(tracks) != 1:
+              raise RuntimeError(f"Expected exactly one subtitle track, got {len(tracks)}")
+          track = tracks[0]
+          if track.status != "extracted":
+              raise RuntimeError(f"Subtitle extraction failed: {track.to_dict()}")
+          if track.language != "eng":
+              raise RuntimeError(f"Unexpected subtitle language: {track.language!r}")
+          if track.title != "English test captions":
+              raise RuntimeError(f"Unexpected subtitle title: {track.title!r}")
+          text = Path(track.path).read_text(encoding="utf-8")
+          if "Hello from embedded subtitles." not in text:
+              raise RuntimeError("First subtitle cue was not preserved")
+          if "Second subtitle cue." not in text:
+              raise RuntimeError("Second subtitle cue was not preserved")
+          if "00:00:00,500" not in text or "00:00:02,000" not in text:
+              raise RuntimeError("Subtitle timestamps were not preserved")
+          print("EMBEDDED SUBTITLE INTEGRATION TEST PASSED")
+          print(f"Codec: {track.codec_name}")
+          print(f"Language: {track.language}")
+          print(f"Title: {track.title}")
+          print(f"Extracted SRT:\n{text}")
+          PY
+
+      - name: Upload subtitle integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxa-embedded-subtitle-smoke
+          path: artifacts/subtitles/
+          if-no-files-found: warn
+          retention-days: 14

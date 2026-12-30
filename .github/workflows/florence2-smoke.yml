@@ -1,0 +1,83 @@
+name: Florence-2 visual inference smoke test
+
+on:
+  push:
+    branches: ["feat/multilingual-asr-core"]
+    paths:
+      - "voxa_vision/visual_analysis.py"
+      - "pyproject.toml"
+      - ".github/workflows/florence2-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  florence2-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU PyTorch
+        run: python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.5.1+cpu" "torchvision==0.20.1+cpu"
+
+      - name: Install Voxa and supported Florence dependencies
+        run: |
+          python -m pip install --no-cache-dir -e .
+          python -m pip install --no-cache-dir "transformers==4.45.2" "Pillow>=10" "einops>=0.7" "timm>=0.9"
+
+      - name: Run real Florence-2 inference on a generated test frame
+        env:
+          VOXA_VISION_MODEL: microsoft/Florence-2-base-ft
+          HF_HOME: ${{ runner.temp }}/huggingface
+        run: |
+          mkdir -p artifacts/florence2
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          from voxa_vision.visual_analysis import analyze_frames
+
+          image_path = Path("artifacts/florence2/synthetic_scene.png")
+          image = Image.new("RGB", (640, 384), "white")
+          draw = ImageDraw.Draw(image)
+          draw.rectangle((55, 70, 250, 300), fill="royalblue")
+          draw.ellipse((330, 90, 540, 300), fill="orange")
+          draw.text((65, 315), "VOXA VISION TEST", fill="black")
+          image.save(image_path)
+
+          result = analyze_frames(
+              [{"timestamp_seconds": 1.25, "path": str(image_path)}]
+          )
+          payload = result.to_dict()
+          Path("artifacts/florence2/result.json").write_text(
+              json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(payload, ensure_ascii=False, indent=2))
+          if result.status != "completed" or result.frames_analyzed != 1:
+              raise RuntimeError("Florence-2 did not complete real frame inference")
+          frame = result.frame_results[0]
+          if not frame.caption:
+              raise RuntimeError("Florence-2 returned no frame caption")
+          if frame.timestamp_seconds != 1.25:
+              raise RuntimeError("Frame timestamp was not preserved")
+          print("FLORENCE-2 REAL INFERENCE PASSED")
+          PY
+
+      - name: Upload visual inference evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxa-florence2-smoke
+          path: artifacts/florence2/
+          if-no-files-found: warn
+          retention-days: 14

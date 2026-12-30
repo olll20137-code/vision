@@ -1,0 +1,119 @@
+name: OCR real inference smoke test
+
+on:
+  push:
+    branches: ["feat/multilingual-asr-core"]
+    paths:
+      - "voxa_vision/screen_text.py"
+      - "voxa_vision/evidence_timeline.py"
+      - "voxa_vision/evidence_package.py"
+      - "tests/test_screen_text.py"
+      - ".github/workflows/ocr-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ocr-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install Tesseract and English language data
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+          tesseract --list-langs | grep -Fx eng
+
+      - name: Install Voxa and OCR dependencies
+        run: |
+          python -m pip install --no-cache-dir -e .
+          python -m pip install --no-cache-dir "Pillow>=10" "pytesseract>=0.3.10"
+
+      - name: Run real OCR and verify evidence handoff
+        env:
+          VOXA_OCR_LANGUAGES: eng
+        run: |
+          mkdir -p artifacts/ocr
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+          from types import SimpleNamespace
+          from PIL import Image, ImageDraw, ImageFont
+          from voxa_vision.screen_text import extract_screen_text
+          from voxa_vision.evidence_timeline import build_evidence_timeline
+          from voxa_vision.evidence_package import build_evidence_package
+
+          image_path = Path("artifacts/ocr/synthetic_frame.png")
+          image = Image.new("RGB", (1400, 360), "white")
+          draw = ImageDraw.Draw(image)
+          font = ImageFont.truetype(
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 112
+          )
+          draw.text((70, 95), "VOXA OCR TEST 2026", fill="black", font=font)
+          image.save(image_path)
+
+          ocr = extract_screen_text([
+              SimpleNamespace(timestamp_seconds=12.5, path=str(image_path))
+          ])
+          if ocr["status"] != "completed":
+              raise RuntimeError(f"OCR did not complete: {ocr}")
+          frame = ocr["frame_results"][0]
+          normalized = re.sub(r"[^A-Z0-9]+", " ", frame["text"].upper())
+          if "VOXA" not in normalized or "OCR" not in normalized:
+              raise RuntimeError(f"Expected test text was not recognized: {frame}")
+          if frame["timestamp_seconds"] != 12.5:
+              raise RuntimeError(f"OCR timestamp was not preserved: {frame}")
+
+          analysis = {
+              "status": "completed",
+              "language": "en",
+              "screen_text_ocr": ocr,
+              "visual_analysis_status": "not_started",
+              "evidence_timeline": build_evidence_timeline({
+                  "screen_text_ocr": ocr,
+              }),
+          }
+          package = build_evidence_package({
+              "job_id": "ocr-smoke-test",
+              "metadata": {"language": "en", "result": analysis},
+          })
+          timeline_items = package["evidence"]["evidence_timeline"]
+          assert len(timeline_items) == 1, timeline_items
+          assert timeline_items[0]["evidence_type"] == "on_screen_text_ocr"
+          assert timeline_items[0]["timestamp_seconds"] == 12.5
+          assert any("OCR text is a potentially imperfect" in item for item in package["limitations"]), package["limitations"]
+          assert package["evidence"]["screen_text_ocr"]["frame_results"][0]["text"]
+
+          output = {
+              "ocr": ocr,
+              "evidence_timeline": timeline_items,
+              "package_type": package["package_type"],
+              "limitations": package["limitations"],
+          }
+          Path("artifacts/ocr/result.json").write_text(
+              json.dumps(output, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(output, ensure_ascii=False, indent=2))
+          print("OCR REAL INFERENCE AND EVIDENCE HANDOFF PASSED")
+          PY
+
+      - name: Upload OCR integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxa-ocr-smoke
+          path: artifacts/ocr/
+          if-no-files-found: warn
+          retention-days: 14

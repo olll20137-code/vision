@@ -1,0 +1,120 @@
+name: Docker image build
+
+on:
+  push:
+    branches: ["main", "feat/multilingual-asr-core"]
+    paths:
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - "docker/**"
+      - "pyproject.toml"
+      - "README.md"
+      - "voxa_vision/**"
+      - ".github/workflows/docker-build.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - "docker/**"
+      - "pyproject.toml"
+      - "README.md"
+      - "voxa_vision/**"
+      - ".github/workflows/docker-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build Voxa image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: voxa-vision:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start the container and verify upload-to-evidence processing
+        run: |
+          set -euo pipefail
+          docker run -d --name voxa-runtime-smoke \
+            -e VOXA_VISION_API_KEY=ci-smoke-secret \
+            -e VOXA_VISION_MODEL= \
+            -e VOXA_OCR_LANGUAGES=eng \
+            -p 8000:8000 voxa-vision:ci
+          cleanup() {
+            docker logs voxa-runtime-smoke || true
+            docker rm -f voxa-runtime-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+
+          docker exec voxa-runtime-smoke ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i "color=c=white:s=640x360:r=5:d=2,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='VOXA OCR TEST':fontcolor=black:fontsize=64:x=(w-text_w)/2:y=(h-text_h)/2" \
+            -an -c:v mpeg4 -pix_fmt yuv420p /tmp/voxa-smoke.mp4
+          docker cp voxa-runtime-smoke:/tmp/voxa-smoke.mp4 "$RUNNER_TEMP/voxa-smoke.mp4"
+
+          response=$(curl -fsS -H 'X-API-Key: ci-smoke-secret' \
+            -F 'language=ru' \
+            -F "file=@$RUNNER_TEMP/voxa-smoke.mp4;type=video/mp4" \
+            http://127.0.0.1:8000/v1/uploads)
+          job_id=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["job_id"])')
+
+          final_status=""
+          for attempt in $(seq 1 90); do
+            job=$(curl -fsS -H 'X-API-Key: ci-smoke-secret' \
+              "http://127.0.0.1:8000/v1/jobs/$job_id")
+            final_status=$(printf '%s' "$job" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')
+            if [ "$final_status" = "completed" ] || [ "$final_status" = "failed" ]; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "$final_status" != "completed" ]; then
+            printf '%s\n' "$job"
+            echo "Container worker did not complete the uploaded media job."
+            exit 1
+          fi
+
+          curl -fsS -H 'X-API-Key: ci-smoke-secret' \
+            "http://127.0.0.1:8000/v1/jobs/$job_id/evidence" \
+            -o "$RUNNER_TEMP/voxa-smoke-evidence.json"
+          python3 - "$RUNNER_TEMP/voxa-smoke-evidence.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          package = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert package["package_type"] == "voxa_vision_evidence_handoff"
+          assert package["job"]["language"] == "ru"
+          assert package["analysis_status"] == "completed"
+          assert package["evidence"]["visual_analysis_status"] == "not_started"
+          ocr = package["evidence"]["screen_text_ocr"]
+          assert ocr["status"] == "completed", ocr
+          recognized = " ".join(item.get("text", "") for item in ocr["frame_results"]).upper()
+          assert "VOXA" in recognized and "OCR" in recognized, ocr
+          timeline_ocr = [item for item in package["evidence"]["evidence_timeline"] if item["evidence_type"] == "on_screen_text_ocr"]
+          assert timeline_ocr, package["evidence"]["evidence_timeline"]
+          print("CONTAINER UPLOAD-TO-EVIDENCE AND REAL OCR SMOKE TEST PASSED")
+          PY
