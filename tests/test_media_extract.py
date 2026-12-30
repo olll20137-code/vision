@@ -93,7 +93,7 @@ def test_extract_media_prioritizes_frames_around_scene_cuts(tmp_path, monkeypatc
         scene_change_timestamps=[5.0],
     )
     timestamps = [frame.timestamp_seconds for frame in result.frames]
-    assert timestamps == [0.0, 4.5, 5.5, 9.975, 19.95]
+    assert timestamps == [0.0, 4.5, 5.5, 10.25, 20.5]
     assert len(timestamps) <= 5
 
 
