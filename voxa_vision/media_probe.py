@@ -65,7 +65,7 @@ def inspect_media_file(
     command = [
         executable, "-v", "error", "-show_entries",
         "format=duration,format_name,size:"
-        "stream=index,codec_type,codec_name,width,height,sample_rate,channels:"
+        "stream=index,codec_type,codec_name,width,height,sample_rate,channels,duration:"
         "stream_tags=language,title,handler_name",
         "-of", "json", str(media_path.resolve()),
     ]
@@ -94,6 +94,12 @@ def inspect_media_file(
         duration = float(duration_raw) if duration_raw is not None else None
     except (TypeError, ValueError):
         duration = None
+
+    def _is_positive_number(value: Any) -> bool:
+        try:
+            return float(value) > 0
+        except (TypeError, ValueError):
+            return False
 
     streams: list[MediaStream] = []
     for raw in payload.get("streams") or []:
@@ -126,6 +132,10 @@ def inspect_media_file(
             height=optional_int("height"),
             sample_rate=optional_int("sample_rate"),
             channels=optional_int("channels"),
+            duration_seconds=(
+                float(raw["duration"]) if raw.get("duration") is not None
+                and _is_positive_number(raw.get("duration")) else None
+            ),
             tags=tags or None,
         ))
 
