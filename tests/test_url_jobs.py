@@ -35,6 +35,7 @@ def test_other_platform_url_is_assessment_only(tmp_path, monkeypatch):
     job = response.json()
     assert job["status"] == "awaiting_media_access"
     assert job["platform"] == "youtube"
+    assert job["access_mode"] == "platform_api_or_authorized_media"
     assert job["media_accessible"] is False
 
 
