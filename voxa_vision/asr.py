@@ -183,7 +183,7 @@ def transcribe_audio(
     if not path.is_file() or path.stat().st_size <= 0:
         raise ASRError("Audio path must point to a non-empty local file.")
     if language != "auto" and language not in _SUPPORTED_LANGUAGE_CODES:
-        raise ASRError(f"Unsupported Whisper language code: {language!r}")
+        raise ASRError(f"Unsupported language code: {language!r}")
 
     backend = os.getenv("VOXA_ASR_BACKEND", "faster_whisper").strip().lower()
     if backend == "faster_whisper":
