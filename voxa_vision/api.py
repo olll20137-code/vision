@@ -129,7 +129,7 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     job_id = str(uuid4())
-    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"}
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"} and source.access_mode != "assessment_only"
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
