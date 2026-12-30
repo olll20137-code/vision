@@ -112,4 +112,4 @@ def test_diarization_timeout_terminates_process_group(tmp_path, monkeypatch):
 
     assert result.status == "failed"
     assert "timed out" in result.error.lower()
-    assert killed == [(4321, __import__("signal").SIGTERM)]
+    assert killed == [\n        (4321, __import__("signal").SIGTERM),\n        (4321, __import__("signal").SIGKILL),\n    ]
