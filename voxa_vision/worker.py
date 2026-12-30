@@ -156,6 +156,7 @@ def run_worker_once() -> bool:
     metadata = job["metadata"]
     language = metadata.get("language", "auto")
     media_path: Path | None = Path(metadata["media_path"]) if metadata.get("media_path") else None
+    d1_sync: dict | None = None
     try:
         _record_stage(job, metadata, "worker_started")
         if media_path is None and job["platform"] == "wikimedia_commons":
@@ -234,15 +235,14 @@ def run_worker_once() -> bool:
     except Exception as exc:
         error_text = str(exc)[:1000]
         print(f"Voxa job {job['job_id']}: stage=failed error={error_text}", flush=True)
-        update_job(
-            job["job_id"],
-            status="failed",
-            metadata={
-                "stage": "failed", "language": language,
-                "media_acquisition": metadata.get("media_acquisition"),
-                "error": error_text,
-            },
-        )
+        failure_metadata = {
+            "stage": "failed", "language": language,
+            "media_acquisition": metadata.get("media_acquisition"),
+            "error": error_text,
+        }
+        if d1_sync is not None:
+            failure_metadata["cloudflare_d1"] = d1_sync
+        update_job(job["job_id"], status="failed", metadata=failure_metadata)
     finally:
         if media_path is not None:
             media_path.unlink(missing_ok=True)
