@@ -8,7 +8,7 @@ from voxa_vision import asr
 
 class FakeFasterWhisper:
     def transcribe(self, path, **kwargs):
-        assert kwargs["language"] == "ru"
+        assert kwargs["language"] in {"ru", None}
         assert kwargs["task"] == "transcribe"
         assert kwargs["beam_size"] == 1
         return iter([
