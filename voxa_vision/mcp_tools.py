@@ -11,7 +11,9 @@ from .evidence_package import build_evidence_package
 from .sources import assess_video_url
 from .storage import get_job, insert_job, utc_now
 
-SUPPORTED_LANGUAGES = {"en", "ru", "th"}
+from .asr import _SUPPORTED_LANGUAGE_CODES
+
+SUPPORTED_LANGUAGES = {"auto", *_SUPPORTED_LANGUAGE_CODES}
 import os
 from pathlib import Path
 _ALLOWED_HOSTS = [item.strip() for item in os.getenv("VOXA_MCP_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*,testserver").split(",") if item.strip()]
@@ -36,8 +38,8 @@ def _sanitize(value: Any) -> Any:
 
 
 @mcp.tool()
-def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
-    """Submit an HTTPS video or audio URL to Voxa Vision. Supported language codes: en, ru, th."""
+def voxa_submit_video(url: str, language: str = "auto") -> dict[str, Any]:
+    """Submit an HTTPS video or audio URL to Voxa Vision. Supports automatic detection and Whisper language codes."""
     if language not in SUPPORTED_LANGUAGES:
         return {"error": "unsupported_language", "supported_languages": sorted(SUPPORTED_LANGUAGES)}
     try:
@@ -46,7 +48,7 @@ def voxa_submit_video(url: str, language: str = "en") -> dict[str, Any]:
         return {"error": "unsupported_source", "message": str(exc)}
 
     job_id = str(uuid4())
-    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"}
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"} and source.access_mode != "assessment_only"
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
