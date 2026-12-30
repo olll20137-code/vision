@@ -18,7 +18,7 @@ def test_inspect_media_file_returns_stream_metadata(tmp_path, monkeypatch):
                 "format": {"duration": "12.5", "format_name": "mov,mp4"},
                 "streams": [
                     {"index": 0, "codec_type": "video", "codec_name": "h264",
-                     "width": 1280, "height": 720},
+                     "width": 1280, "height": 720, "duration": "10.5"},
                     {"index": 1, "codec_type": "audio", "codec_name": "aac",
                      "sample_rate": "48000", "channels": 2},
                     {"index": 2, "codec_type": "subtitle", "codec_name": "subrip",
@@ -33,6 +33,7 @@ def test_inspect_media_file_returns_stream_metadata(tmp_path, monkeypatch):
     assert result.duration_seconds == 12.5
     assert result.format_name == "mov,mp4"
     assert result.streams[0].width == 1280
+    assert result.streams[0].duration_seconds == 10.5
     assert result.streams[1].sample_rate == 48000
     assert result.streams[2].tags == {"language": "ru", "title": "Russian captions"}
 
