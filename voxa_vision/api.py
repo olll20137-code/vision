@@ -121,6 +121,8 @@ async def health() -> dict[str, str]:
     dependencies=[Depends(verify_api_key)],
 )
 async def create_job(request: CreateJobRequest) -> JobResponse:
+    if request.language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(status_code=422, detail="language must be auto or a supported Whisper language code")
     try:
         source = assess_video_url(str(request.url))
     except ValueError as exc:
