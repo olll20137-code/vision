@@ -20,7 +20,7 @@ COPY voxa_vision ./voxa_vision
 
 RUN python -m pip install --no-cache-dir . \
     && python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.5.1+cpu" "torchvision==0.20.1+cpu" \
-    && python -m pip install --no-cache-dir "transformers==4.45.2" "Pillow>=10" "einops>=0.7" "timm>=0.9" "pytesseract>=0.3.10"
+    && python -m pip install --no-cache-dir "transformers==4.45.2" "Pillow>=10" "einops>=0.7" "timm>=0.9" "pytesseract>=0.3.10" "faster-whisper==1.1.1"
 
 RUN set -eux; \
     archive="nemo-speech-0.4.0-linux-x86_64-cpu.tar.gz"; \
