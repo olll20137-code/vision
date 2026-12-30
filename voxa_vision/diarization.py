@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -100,26 +101,42 @@ def diarize_audio(
     rttm_path.unlink(missing_ok=True)
     command = [resolved_cli, "diarize", str(audio), "--format", "rttm", "--output", str(rttm_path)]
     timeout = timeout_seconds or int(os.getenv("VOXA_DIARIZATION_TIMEOUT_SECONDS", "1800"))
+    started = time.monotonic()
+    print(
+        f"Voxa diarization: starting NeMo-Speech.cpp; timeout_seconds={timeout}; "
+        f"model_cache={os.getenv('NEMO_SPEECH_MODEL_DIR', 'default')}",
+        flush=True,
+    )
     try:
-        completed = subprocess.run(
-            command, check=False, capture_output=True, text=True, timeout=timeout,
-        )
+        # Inherit stdout/stderr so model-download and inference progress reaches
+        # Render logs instead of being hidden until the child process exits.
+        completed = subprocess.run(command, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
+        print(
+            f"Voxa diarization: timed out after {timeout} seconds",
+            flush=True,
+        )
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp",
             model=None, error=f"Diarization timed out after {timeout} seconds.",
         )
     except OSError as exc:
+        print(f"Voxa diarization: could not start runtime: {exc}", flush=True)
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp",
             model=None, error=f"Could not start diarization runtime: {exc}",
         )
 
+    elapsed = round(time.monotonic() - started, 3)
+    print(
+        f"Voxa diarization: NeMo-Speech.cpp exited; returncode={completed.returncode}; "
+        f"duration_seconds={elapsed}",
+        flush=True,
+    )
     if completed.returncode != 0:
-        detail = (completed.stderr or completed.stdout).strip()[-1200:]
         return DiarizationResult(
             status="failed", backend="nemo_speech_cpp", model=None,
-            error=detail or f"Diarization runtime exited with code {completed.returncode}.",
+            error=f"Diarization runtime exited with code {completed.returncode}.",
         )
     if not rttm_path.is_file():
         return DiarizationResult(
