@@ -56,7 +56,7 @@ def test_upload_rejects_unsupported_language(tmp_path, monkeypatch) -> None:
     with TestClient(api.app) as client:
         response = client.post(
             "/v1/uploads",
-            data={"language": "fr"},
+            data={"language": "xx"},
             files={"file": ("sample.mp4", b"data", "video/mp4")},
         )
     assert response.status_code == 422
