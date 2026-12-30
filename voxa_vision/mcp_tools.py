@@ -48,7 +48,7 @@ def voxa_submit_video(url: str, language: str = "auto") -> dict[str, Any]:
         return {"error": "unsupported_source", "message": str(exc)}
 
     job_id = str(uuid4())
-    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "youtube", "tiktok"} and source.access_mode != "assessment_only"
+    can_acquire = source.platform in {"wikimedia_commons", "direct_media", "tiktok"} and source.access_mode != "assessment_only"
     job = {
         "job_id": job_id,
         "status": "queued" if can_acquire else "awaiting_media_access",
