@@ -133,7 +133,7 @@ def analyze_local_media(
                 [segment.to_dict() for segment in track.segments],
                 asr_segments,
                 subtitle_language=track.language,
-                asr_language=language,
+                asr_language=detected_language,
             )],
         })
 
