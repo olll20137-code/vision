@@ -7,7 +7,7 @@ def test_upload_is_queued_then_worker_processes_it(tmp_path, monkeypatch) -> Non
     monkeypatch.setattr(api, "UPLOAD_ROOT", tmp_path / "uploads")
     monkeypatch.setattr(api, "RESULT_ROOT", tmp_path / "results")
 
-    def fake_analysis(media_path, output_dir, *, language):
+    def fake_analysis(media_path, output_dir, *, language, progress_callback=None):
         assert str(media_path).endswith(".mp4")
         assert language == "ru"
         return {
