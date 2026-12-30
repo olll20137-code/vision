@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-Language = Literal["en", "ru", "th"]
+Language = str
 
 _LANGUAGE_NAMES: dict[str, str] = {
     "en": "english",
