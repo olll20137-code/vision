@@ -757,3 +757,25 @@ def test_tiktok_url_is_queued_for_private_cobalt_acquisition(tmp_path, monkeypat
     assert payload["media_accessible"] is False
     assert payload["metadata"]["media_acquisition"] == "cobalt_tiktok_api"
     assert payload["metadata"]["language"] == "ru"
+
+
+def test_create_job_accepts_auto_language_detection(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "auto-language.sqlite3"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/jobs",
+            json={"url": "https://www.youtube.com/watch?v=abc123", "language": "auto"},
+        )
+    assert response.status_code == 202
+    assert response.json()["metadata"]["language"] == "auto"
+
+
+def test_create_job_accepts_additional_whisper_languages(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "japanese-language.sqlite3"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/jobs",
+            json={"url": "https://www.youtube.com/watch?v=abc123", "language": "ja"},
+        )
+    assert response.status_code == 202
+    assert response.json()["metadata"]["language"] == "ja"
