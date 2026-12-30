@@ -211,11 +211,21 @@ def recover_interrupted_jobs(stale_after_seconds: int = 180) -> int:
             metadata["recovery_reason"] = "worker_heartbeat_expired"
             metadata.pop("worker_id", None)
             metadata.pop("heartbeat_at", None)
-            cursor = connection.execute(
-                """UPDATE jobs SET status = 'queued', metadata_json = ?
-                WHERE job_id = ? AND status = 'processing'""",
-                (json.dumps(metadata), row["job_id"]),
-            )
+            database_url = os.getenv("VOXA_DATABASE_URL") or os.getenv("DATABASE_URL")
+            if database_url:
+                cursor = connection.execute(
+                    """UPDATE jobs SET status = 'queued', metadata_json = ?
+                    WHERE job_id = ? AND status = 'processing'
+                      AND metadata_json::jsonb ->> 'heartbeat_at' = ?""",
+                    (json.dumps(metadata), row["job_id"], str(heartbeat_at)),
+                )
+            else:
+                cursor = connection.execute(
+                    """UPDATE jobs SET status = 'queued', metadata_json = ?
+                    WHERE job_id = ? AND status = 'processing'
+                      AND json_extract(metadata_json, '$.heartbeat_at') = ?""",
+                    (json.dumps(metadata), row["job_id"], str(heartbeat_at)),
+                )
             recovered += int(cursor.rowcount == 1)
     return recovered
 
