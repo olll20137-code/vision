@@ -19,7 +19,7 @@ def test_commons_url_is_queued_for_acquisition(tmp_path, monkeypatch):
     assert job["platform"] == "wikimedia_commons"
     assert job["media_accessible"] is False
     assert job["metadata"]["media_acquisition"] == "wikimedia_commons_api"
-    assert job["metadata"]["language"] == "en"
+    assert job["metadata"]["language"] == "auto"
 
 
 def test_other_platform_url_is_assessment_only(tmp_path, monkeypatch):
