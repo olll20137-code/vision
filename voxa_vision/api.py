@@ -23,7 +23,7 @@ from .mcp_tools import mcp
 MAX_UPLOAD_BYTES = int(os.getenv("VOXA_MAX_UPLOAD_BYTES", str(500 * 1024 * 1024)))
 UPLOAD_ROOT = Path(os.getenv("VOXA_UPLOAD_DIR", "./data/uploads"))
 RESULT_ROOT = Path(os.getenv("VOXA_RESULT_DIR", "./data/results"))
-SUPPORTED_LANGUAGES = {"en", "ru", "th"}
+SUPPORTED_LANGUAGES = {"auto", "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da", "de", "el", "en", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw", "he", "hi", "hr", "ht", "hu", "hy", "id", "is", "it", "ja", "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt", "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw", "ta", "te", "tg", "th", "tk", "tl", "tr", "tt", "uk", "ur", "uz", "vi", "yi", "yo", "yue", "zh"}
 
 
 async def verify_api_key(x_api_key: str | None = Header(default=None)) -> None:
@@ -176,11 +176,11 @@ async def create_job(request: CreateJobRequest) -> JobResponse:
 )
 async def upload_media(
     file: UploadFile = File(...),
-    language: str = Form(default="en"),
+    language: str = Form(default="auto"),
 ) -> JobResponse:
     """Accept a user-provided media file and enqueue it for the worker."""
     if language not in SUPPORTED_LANGUAGES:
-        raise HTTPException(status_code=422, detail="language must be en, ru, or th")
+        raise HTTPException(status_code=422, detail="language must be auto or a supported Whisper language code")
     suffix = Path(file.filename or "").suffix.lower()
     if len(suffix) > 12 or not suffix.replace(".", "").isalnum():
         suffix = ".media"
