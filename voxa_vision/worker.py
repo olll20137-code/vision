@@ -220,6 +220,9 @@ def run_worker_once() -> bool:
         _record_stage(job, metadata, "d1_sync_finished", cloudflare_d1=d1_sync)
         if d1_sync.get("status") == "failed":
             print(f"Cloudflare D1 sync failed for job {job['job_id']}: {d1_sync.get('error', 'unknown error')}", flush=True)
+            raise RuntimeError(f"Cloudflare D1 sync failed: {d1_sync.get('error', 'unknown error')}")
+        if d1_sync.get("status") == "not_configured" and os.getenv("VOXA_DATABASE_URL"):
+            raise RuntimeError("Cloudflare D1 sync is required in the deployed Neon-backed worker but is not configured.")
         update_job(
             job["job_id"],
             status="completed",
