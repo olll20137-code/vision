@@ -98,6 +98,10 @@ def extract_media(
 
     frames: list[ExtractedFrame] = []
     if video_streams:
+        # Container duration may be longer than the video stream (for example,
+        # when an audio track has trailing silence). Never seek video frames
+        # beyond the video stream duration.
+        video_duration = video_streams[0].duration_seconds or info.duration_seconds
         # Keep a baseline distributed across the entire clip, then use the
         # remaining budget for samples around candidate scene cuts.
         valid_cuts: list[float] = []
@@ -106,7 +110,7 @@ def extract_media(
                 cut_value = float(cut)
             except (TypeError, ValueError):
                 continue
-            if 0.0 <= cut_value < info.duration_seconds:
+            if 0.0 <= cut_value < video_duration:
                 valid_cuts.append(cut_value)
 
         if valid_cuts:
@@ -115,13 +119,13 @@ def extract_media(
                 regular = [0.0]
             else:
                 regular = [
-                    max(0.0, info.duration_seconds - 0.001) * index / (baseline_budget - 1)
+                    max(0.0, video_duration - 0.001) * index / (baseline_budget - 1)
                     for index in range(baseline_budget)
                 ]
         else:
             regular = []
             timestamp = 0.0
-            while timestamp < info.duration_seconds and len(regular) < max_frames:
+            while timestamp < video_duration and len(regular) < max_frames:
                 regular.append(timestamp)
                 timestamp = len(regular) * frame_interval_seconds
 
