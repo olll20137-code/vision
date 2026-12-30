@@ -153,7 +153,7 @@ def run_worker_once() -> bool:
         return False
 
     metadata = job["metadata"]
-    language = metadata.get("language", "en")
+    language = metadata.get("language", "auto")
     media_path: Path | None = Path(metadata["media_path"]) if metadata.get("media_path") else None
     try:
         _record_stage(job, metadata, "worker_started")
