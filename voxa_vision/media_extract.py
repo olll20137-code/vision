@@ -102,6 +102,9 @@ def extract_media(
         # when an audio track has trailing silence). Never seek video frames
         # beyond the video stream duration.
         video_duration = video_streams[0].duration_seconds or info.duration_seconds
+        # Avoid seeking at the exact stream boundary: containers can report a
+        # duration slightly beyond the last decodable video frame.
+        frame_time_limit = max(0.0, video_duration - min(0.5, video_duration * 0.05))
         # Keep a baseline distributed across the entire clip, then use the
         # remaining budget for samples around candidate scene cuts.
         valid_cuts: list[float] = []
@@ -110,7 +113,7 @@ def extract_media(
                 cut_value = float(cut)
             except (TypeError, ValueError):
                 continue
-            if 0.0 <= cut_value < video_duration:
+            if 0.0 <= cut_value <= frame_time_limit:
                 valid_cuts.append(cut_value)
 
         if valid_cuts:
@@ -119,13 +122,13 @@ def extract_media(
                 regular = [0.0]
             else:
                 regular = [
-                    max(0.0, video_duration - 0.001) * index / (baseline_budget - 1)
+                    frame_time_limit * index / (baseline_budget - 1)
                     for index in range(baseline_budget)
                 ]
         else:
             regular = []
             timestamp = 0.0
-            while timestamp < video_duration and len(regular) < max_frames:
+            while timestamp <= frame_time_limit and len(regular) < max_frames:
                 regular.append(timestamp)
                 timestamp = len(regular) * frame_interval_seconds
 
@@ -133,7 +136,7 @@ def extract_media(
             round(value, 3)
             for cut in valid_cuts
             for value in (cut - 0.5, cut, cut + 0.5)
-            if 0.0 <= value < video_duration
+            if 0.0 <= value <= frame_time_limit
         })
         scene_budget = max_frames - len(regular)
         if scene_budget > 0 and cut_candidates:
