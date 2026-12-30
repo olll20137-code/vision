@@ -194,3 +194,57 @@ def test_worker_marks_required_d1_sync_failure_as_failed(tmp_path, monkeypatch):
         }
 
     assert not list((tmp_path / "uploads").glob("*"))
+
+
+
+def test_stale_worker_lease_is_recovered_without_touching_active_jobs(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from voxa_vision.storage import claim_next_job, get_job, recover_interrupted_jobs, update_job
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/lease.mp4", "language": "en"},
+        )
+        assert response.status_code == 202, response.text
+        job_id = response.json()["job_id"]
+
+        claimed = claim_next_job()
+        assert claimed is not None
+        assert claimed["job_id"] == job_id
+        metadata = claimed["metadata"]
+        metadata["heartbeat_at"] = (
+            datetime.now(timezone.utc) - timedelta(minutes=10)
+        ).isoformat()
+        update_job(job_id, status="processing", metadata=metadata)
+
+        assert recover_interrupted_jobs(stale_after_seconds=180) == 1
+        recovered = get_job(job_id)
+        assert recovered is not None
+        assert recovered["status"] == "queued"
+        assert recovered["metadata"]["recovery_reason"] == "worker_heartbeat_expired"
+
+
+def test_active_worker_heartbeat_prevents_job_recovery(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    from voxa_vision.storage import claim_next_job, heartbeat_job, recover_interrupted_jobs
+
+    monkeypatch.setenv("VOXA_VISION_DB_PATH", str(tmp_path / "jobs.sqlite3"))
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/jobs",
+            json={"url": "https://cdn.example.net/active.mp4", "language": "en"},
+        )
+        assert response.status_code == 202, response.text
+        job_id = response.json()["job_id"]
+
+        claimed = claim_next_job()
+        assert claimed is not None
+        worker_id = claimed["metadata"]["worker_id"]
+        assert heartbeat_job(job_id, worker_id, datetime.now(timezone.utc).isoformat())
+        assert recover_interrupted_jobs(stale_after_seconds=180) == 0
